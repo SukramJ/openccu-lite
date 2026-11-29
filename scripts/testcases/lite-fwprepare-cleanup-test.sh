@@ -25,6 +25,8 @@
 set -u
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 FW="$HERE/buildroot-external/package/recovery-system/external/overlay/base/bin/fwinstall.sh"
+# B-375: fwinstall.sh claims the recovery's action lock through this library
+LIB="$HERE/buildroot-external/package/recovery-system/external/overlay/base/lib/librecovery.sh"
 
 fails=0
 ok() { echo "ok   $1"; }
@@ -128,7 +130,7 @@ fi
   [ $try = 3 ] && { echo "apt failed 3 times:"; tail -n 20 /tmp/apt.log; exit 3; }
   sleep $((try * 10))
 done'
-  if docker run --rm -v "$FW:/fw/fwinstall.sh:ro" debian:trixie-slim \
+  if docker run --rm -v "$FW:/fw/fwinstall.sh:ro" -v "$LIB:/lib/librecovery.sh:ro" debian:trixie-slim \
        sh -c "$apt; bash -c '$inner'" \
        >"$out" 2>&1; then
     sed 's/^/     /' "$out"

@@ -170,6 +170,9 @@ jobs:
         # S51lighttpd-ssl with mocks for lighttpd and start-stop-daemon; the same file as the
         # upstream branch's (scripts/testcases/build/, upstream's unittest style)
         run: python3 scripts/testcases/build/test_recovery_https.py -v
+      - name: The recovery's action CGIs refuse GET and cross-site POSTs and run one at a time
+        # B-375, upstream's test of OpenCCU #4780 on openccu-lite's paths
+        run: python3 scripts/testcases/build/test_recovery_actions.py -v
       - name: The update packages' EULA carries openccu-lite's preamble
         run: sh scripts/testcases/lite-eula-test.sh
       - name: The daily upstream version check decides as its rule says (offline, fixtures)

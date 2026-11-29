@@ -292,6 +292,9 @@ jobs:
         # S51lighttpd-ssl with mocks for lighttpd and start-stop-daemon; the same file as the
         # upstream branch's (scripts/testcases/build/, upstream's unittest style)
         run: python3 scripts/testcases/build/test_recovery_https.py -v
+      - name: The recovery's action CGIs refuse GET and cross-site POSTs and run one at a time
+        # B-375, upstream's test of OpenCCU #4780 on openccu-lite's paths
+        run: python3 scripts/testcases/build/test_recovery_actions.py -v
       - name: A POST without a body reaches the API and the addons
         # every lite product takes board/lite/patches, and lighttpd of the pinned version, built in an
         # Alpine container (docker, the network): 411 as released, and with the lite patch the bodiless
