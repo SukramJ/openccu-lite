@@ -118,6 +118,7 @@ anpassen lässt, steht unter [Addons](docs/addons.md).
 ## Installation
 
 Die Releases liegen unter [github.com/openccu-lite/openccu-lite/releases](https://github.com/openccu-lite/openccu-lite/releases).
+Welche Hardware sich bewährt hat und was gegen eine VM spricht: [Empfehlungen](docs/recommendations.de.md#hardware).
 
 - **Raspberry Pi 3/4:** die `.zip` des Releases entpacken und die `.img` darin auf die SD-Karte schreiben.
 - **Virtuelle Maschine:** die `.ova` importieren (Proxmox, VMware, VirtualBox usw.). Das Image startet mit BIOS, so
@@ -135,6 +136,8 @@ Die Releases liegen unter [github.com/openccu-lite/openccu-lite/releases](https:
 Schritt für Schritt mit Bildern, mit Logic und der angebundenen Software:
 [Umstieg von einer CCU3 oder OpenCCU auf openccu-lite](docs/umstieg.md). Der empfohlene Weg ist ein Update über das
 bestehende System.
+Vorher lesen: [Empfehlungen zum Umstieg](docs/recommendations.de.md#umstieg-von-ccu3-oder-openccu), vor allem zu
+Kopie und Funkmodul.
 
 - **Update:** In der WebUI unter *Einstellungen → Systemsteuerung → Zentralen-Wartung → Software-Update durchführen*
   die `openccu-lite-<produkt>-<version>.zip` hochladen, auf einer originalen CCU3 die `-ccu3.tgz`.

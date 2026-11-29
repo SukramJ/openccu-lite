@@ -74,7 +74,8 @@ Keep a clone switched off while the other VM runs: one radio module, one running
 
 **A Raspberry Pi: a copy of the SD card** (or of the USB disk it boots from). Take the card out of the shut-down
 system and read it into an image file on a PC, or copy it onto a second card of at least the same size; then put a
-card back and update it. Tools that do it:
+card back and update it. On an original CCU3 the card sits inside the housing: opening it takes a Torx screwdriver
+(T6). Tools for the copy:
 
 - Windows: [Win32 Disk Imager](https://sourceforge.net/projects/win32diskimager/), *Read* into an `.img` file.
 - Linux: find the card with `lsblk`, then `sudo dd if=/dev/sdX of=openccu.img bs=4M status=progress`.

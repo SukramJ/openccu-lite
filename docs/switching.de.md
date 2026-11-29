@@ -76,7 +76,8 @@ läuft: ein Funkmodul, ein laufendes System.
 
 **Ein Raspberry Pi: eine Kopie der SD-Karte** (oder des USB-Datenträgers, von dem er startet). Die Karte aus dem
 heruntergefahrenen System nehmen und auf einem PC in eine Image-Datei lesen oder auf eine zweite, mindestens gleich
-große Karte kopieren; dann eine Karte wieder einsetzen und aktualisieren. Werkzeuge dafür:
+große Karte kopieren; dann eine Karte wieder einsetzen und aktualisieren. Bei einer originalen CCU3 steckt die Karte
+im Gehäuse: Zum Öffnen braucht es einen Torx-Schraubendreher (T6). Werkzeuge für die Kopie:
 
 - Windows: [Win32 Disk Imager](https://sourceforge.net/projects/win32diskimager/), *Read* in eine `.img`-Datei.
 - Linux: die Karte mit `lsblk` finden, dann `sudo dd if=/dev/sdX of=openccu.img bs=4M status=progress`.

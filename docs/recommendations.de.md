@@ -1,9 +1,10 @@
 # Empfehlungen
 
-Was sich im Betrieb von openccu-lite bewährt hat: die Hardware (auch VM oder eigene Hardware), der Funk, der
-Schlüssel des HmIP-Netzes, die Updates und die Sicherungen.
+Was sich im Betrieb von openccu-lite bewährt hat: die Hardware (auch VM oder eigene Hardware), der Umstieg von
+CCU3 oder OpenCCU, der Funk, der Schlüssel des HmIP-Netzes, die Updates und die Sicherungen.
 
 - [Hardware](#hardware)
+- [Umstieg von CCU3 oder OpenCCU](#umstieg-von-ccu3-oder-openccu)
 - [Funk](#funk)
 - [Lokaler Schlüsselmodus](#lokaler-schlüsselmodus)
 - [Updates](#updates)
@@ -41,6 +42,24 @@ Wer trotzdem eine VM betreibt: das Funkmodul möglichst per Netzwerk (HB-RF-ETH)
 anbinden und der VM eigene CPU-Anteile geben.
 
 **Empfehlung: für ein Produktivsystem eigene Hardware statt einer VM.**
+
+## Umstieg von CCU3 oder OpenCCU
+
+**Empfehlung: Umstieg als Update über das bestehende System, mit Kopie vorher und demselben Funkmodul.**
+
+* **Update statt Neuinstallation.** Eine CCU3 oder OpenCCU lässt sich direkt auf openccu-lite umstellen, über das
+  normale Software-Update. Alles, was die Zentrale ausmacht, bleibt dabei, wo es ist: die angelernten Geräte, die
+  Funkschlüssel, Namen, Räume und Gewerke. Eine Neuinstallation mit Import einer Sicherung geht auch, hat aber mehr
+  Schritte, an denen etwas hängen bleiben kann.
+* **Vorher klonen.** Die SD-Karte als Image sichern bzw. von der VM einen Snapshot oder Klon anlegen. Damit ist der Weg
+  zurück in wenigen Minuten erledigt, ohne Wiederherstellung aus einer Sicherung
+  ([wie](switching.de.md#zuerst-eine-kopie-des-ganzen-systems)). Ein Backup über die WebUI der CCU schadet trotzdem
+  nie und sollte zusätzlich angelegt werden.
+* **Auf demselben Funkmodul bleiben.** Die HmIP-Geräte sind an das Funkmodul gebunden. Wer beim Umstieg auf ein anderes
+  Modul wechselt, muss das HmIP-Netz über einen Funkmodul-Tausch neu verschlüsseln lassen (Rekeying). Das ist ein
+  eigener, fehleranfälliger Schritt, den man besser nicht mit dem Umstieg verbindet.
+
+Die Schritte im Einzelnen: [Umstieg von einer CCU3 oder OpenCCU auf openccu-lite](umstieg.md).
 
 ## Funk
 
