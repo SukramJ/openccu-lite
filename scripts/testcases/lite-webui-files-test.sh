@@ -5,6 +5,9 @@
 # 1. board/lite/webui-files-guard.sh on fake targets: the files as package/openccu-base installs
 #    them pass; another file, a directory of the WebUI, a link, a picture outside 50/ and 250/, a
 #    file not 0644, a directory not 0755, a missing DEVDB.tcl or too few pictures stop the build.
+# 1b. board/lite/hb-devices-guard.sh (task 521): OpenCCU-Base#414's homebrew device files, faked
+#    (#414 is not merged) - an hb-*/hb_* description in /firmware, an hb- picture, an HB- type or
+#    hb- picture in DEVDB.tcl stop the build; an image without them, and "hb" inside a name, pass.
 # 2. rootfs-patches/lite_series.py refuses a series with a section on anything but those files and
 #    the homematic Tcl package, and an empty patch; the real series passes (tasks 388, 389) and is
 #    empty since OpenCCU-Base 3.89.12 carries OpenCCU's rootfs patches (task 459).
@@ -69,6 +72,29 @@ good_target; chmod 0700 "$T/t/www/config/img/devices/50"; stops "a directory 070
 good_target; rm "$T/t/www/config/devdescr/DEVDB.tcl"; stops "DEVDB.tcl missing"
 good_target; rm "$T/t/www/webui/js/lang/en/translate.lang.js"; stops "the English translate.lang.js missing"
 good_target; rm "$T/t/www/config/img/devices/50/1"*_thumb.png; stops "fewer than 100 small pictures"
+
+# --- 1b. the homebrew devices' guard (task 521): OpenCCU-Base#414's files, faked - #414 is not merged
+HBG="$EXT/board/lite/hb-devices-guard.sh"
+hb_target() {
+  good_target
+  mkdir -p "$T/t/firmware/rftypes" "$T/t/firmware/hs485types"
+  echo '<device/>' >"$T/t/firmware/rftypes/rf_cfm_tw.xml"
+  echo '<device/>' >"$T/t/firmware/hs485types/hmw_io_12_sw7_dr.xml"
+  printf '#!/bin/tclsh\nset DEV_LIST [list HM-LC-Sw1-Pl HmIP-BSM]\narray set DEV_PATHS [list HM-LC-Sw1-Pl {{50 /config/img/devices/50/1_hm-lc-sw1-pl_thumb.png}}]\n' >"$T/t/www/config/devdescr/DEVDB.tcl"
+}
+hb_passes() { if sh "$HBG" "$T/t" >"$T/out" 2>&1; then ok "$1"; else fail "$1: $(cat "$T/out")"; fi; }
+hb_stops()  { if sh "$HBG" "$T/t" >"$T/out" 2>&1; then fail "$1: the guard let it through"; else ok "$1: $(head -n 1 "$T/out" | cut -c 1-160)"; fi; }
+hb_target; hb_passes "hb-devices-guard: an image without homebrew devices"
+rm -rf "$T/t/firmware"; hb_passes "hb-devices-guard: an image without /firmware"
+hb_target; echo x >"$T/t/firmware/rftypes/hb-uni-sen-cap-moist.xml"; hb_stops "hb-devices-guard: #414's hb-uni-sen-cap-moist.xml in /firmware/rftypes"
+hb_target; echo x >"$T/t/firmware/rftypes/hb_switch_tp.xml"; hb_stops "hb-devices-guard: #414's hb_switch_tp.xml"
+hb_target; ln -s /usr/local/addons/x/hb-ou-mp3-led.xml "$T/t/firmware/rftypes/hb-ou-mp3-led.xml"; hb_stops "hb-devices-guard: a link named like one"
+hb_target; echo x >"$T/t/firmware/rftypes/HB-UNI-Sensor1.xml"; hb_stops "hb-devices-guard: an upper-case name"
+hb_target; echo png >"$T/t/www/config/img/devices/250/hb-cdl-6.png"; hb_stops "hb-devices-guard: a big picture"
+hb_target; echo png >"$T/t/www/config/img/devices/50/hb-cdl-6_thumb.png"; hb_stops "hb-devices-guard: a thumbnail"
+hb_target; printf 'set DEV_LIST [list HM-LC-Sw1-Pl HB-CDL-6]\n' >"$T/t/www/config/devdescr/DEVDB.tcl"; hb_stops "hb-devices-guard: an HB- device type in DEVDB.tcl"
+hb_target; printf 'array set DEV_PATHS [list X {{250 "/config/img/devices/250/hb-cdl-6.png"}}]\n' >"$T/t/www/config/devdescr/DEVDB.tcl"; hb_stops "hb-devices-guard: an hb- picture named in DEVDB.tcl"
+hb_target; echo x >"$T/t/firmware/rftypes/hm-hb-like.xml"; echo png >"$T/t/www/config/img/devices/250/42_hb-not-first.png"; printf 'set DEV_LIST [list HM-HB-X MY_HB-Y]\n' >"$T/t/www/config/devdescr/DEVDB.tcl"; hb_passes "hb-devices-guard: hb inside a name is not a homebrew device"
 
 # --- 2. lite_series.py
 mkdir -p "$T/rp"
@@ -224,6 +250,7 @@ fi
 
 # --- 4. the wiring
 if grep -v '^[[:space:]]*#' "$EXT/board/lite/post-build.sh" | grep -q 'webui-files-guard\.sh" "\${TARGET_DIR}"'; then ok "post-build.sh runs the guard"; else fail "post-build.sh does not run webui-files-guard.sh"; fi
+if grep -v '^[[:space:]]*#' "$EXT/board/lite/post-build.sh" | grep -q 'hb-devices-guard\.sh" "\${TARGET_DIR}"'; then ok "post-build.sh runs the homebrew devices' guard (task 521)"; else fail "post-build.sh does not run hb-devices-guard.sh"; fi
 if grep -v '^[[:space:]]*#' "$EXT/package/openccu-base/openccu-base.mk" | grep -q 'stage_lite_www\.sh'; then ok "openccu-base.mk stages the files"; else fail "openccu-base.mk does not run stage_lite_www.sh"; fi
 MKC=$(grep -v '^[[:space:]]*#' "$EXT/package/openccu-base/openccu-base.mk")
 if echo "$MKC" | grep -q 'lite_series\.py" \\$' && echo "$MKC" | grep -q '"$(OPENCCU_BASE_ROOTFS_PATCH_DIR)" \\\*\.patch$'; then ok "openccu-base.mk checks the series and applies it from the patch directory"; else fail "openccu-base.mk's rootfs patch hook"; fi

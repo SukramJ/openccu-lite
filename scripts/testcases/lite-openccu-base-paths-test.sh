@@ -13,7 +13,8 @@
 #    build read (the licences, etc/, firmware/, the jars, src/ components, the
 #    WebUI files for addons) and not what openccu-lite must not take (the WebUI itself, hss_led,
 #    eq3configd, ssdpd, HMServer's pages and measurement templates, the prebuilt www/, bin/<arch>/
-#    and lib/<arch>/, usr/, tests/, the repository's own files).
+#    and lib/<arch>/, usr/, tests/, the repository's own files), nor OpenCCU-Base#414's homebrew
+#    devices (task 521): the real list prunes a made-up tree with #414's files to the stock ones.
 # 3. The wiring: openccu-base.mk fetches OpenCCU/OpenCCU-Base's archive at OPENCCU_BASE_VERSION,
 #    the compat version is that release (or, while task 348's fork is pinned, the archive of
 #    openccu-lite/OpenCCU-Base at an openccu-lite tag v1.0.0-<pre>.<N> of its branch lite, task 352,
@@ -83,7 +84,7 @@ m=$(python3 "$PRUNE" --match "$T/list" keep/sub/x dir src/rfd/x.c src/webui/x to
 n=$(python3 "$PRUNE" --list "$LIST" 2>"$T/err" | wc -l)
 [ "$n" -ge 15 ] && [ ! -s "$T/err" ] && ok "openccu-base-paths.txt parses: $n entries" || fail "openccu-base-paths.txt: $n entries, $(cat "$T/err")"
 must='CMakeLists.txt cmake/WriteVersionHeader.cmake build-tools/bidcos-devicetype-strip licenses/licenses.md licenses/HMSL2.txt licenses/gpl-2.0.txt licenses/lgpl-2.1.txt etc/config_templates/crRFD.conf firmware/rftypes/rf_cfm_tw.xml opt/HMServer/HMIPServer.jar opt/HMServer/HMServer.jar opt/HMServer/coupling/ESHBridge.jar opt/HMServer/groups/groupdefinitions.xml opt/HmIP/hmip-copro-update.jar src/rfd/rfd.cpp src/eq3_char_loop/eq3_char_loop.c src/tcl_homematic/CMakeLists.txt src/devicetypes/CMakeLists.txt src/libxmlparser/x.cpp src/libXmlRpc/x.cpp src/tclrpc/x.cpp src/webui/www/config/img/devices/250/x.png src/webui/www/config/img/devices/50/x.png src/webui/www_source/config/devdescr/x.tcl src/webui/www_source/create_devdb_tcl.tcl src/webui/www_source/utf82ansi.py src/webui/www/webui/js/lang/de/translate.lang.js src/webui/www/webui/js/lang/en/translate.lang.extension.js src/webui/www/config/stringtable_de.txt'
-mustnot='bin/hm_autoconf bin/hm_deldev bin/hm_startup src/webui/CMakeLists.txt src/webui/www/webui/webui.js src/webui/www/config/st_values.cgi src/webui/www/config/img/x.png src/webui/www_source/config/x.tcl src/hss_led/x.c src/eq3configd/x.c src/ssdpd/x.c opt/HMServer/pages/GroupListPage.ftl opt/HMServer/measurement/x.ftl opt/HMServer/templates.dit www/config/devdescr/DEVDB.tcl bin/x86_64-linux-gnu/ReGaHss bin/aarch64-linux-gnu/ssdpd lib/x86_64-linux-gnu/libeq3config.so usr/lib/tcl8.2/homematic/homematic.tcl tests/x Makefile CMakePresets.json README.md .gitignore .github/workflows/x.yml'
+mustnot='src/devicetypes/rftypes/hb-uni-sen-cap-moist.xml src/devicetypes/rftypes/hb_switch_tp.xml src/devicetypes/rftypes/HB-UNI-Sensor1.xml src/webui/www/config/img/devices/250/hb-cdl-6.png src/webui/www/config/img/devices/50/hb-cdl-6_thumb.png src/webui/www_source/config/devdescr/hb-cdl-6.tcl bin/hm_autoconf bin/hm_deldev bin/hm_startup src/webui/CMakeLists.txt src/webui/www/webui/webui.js src/webui/www/config/st_values.cgi src/webui/www/config/img/x.png src/webui/www_source/config/x.tcl src/hss_led/x.c src/eq3configd/x.c src/ssdpd/x.c opt/HMServer/pages/GroupListPage.ftl opt/HMServer/measurement/x.ftl opt/HMServer/templates.dit www/config/devdescr/DEVDB.tcl bin/x86_64-linux-gnu/ReGaHss bin/aarch64-linux-gnu/ssdpd lib/x86_64-linux-gnu/libeq3config.so usr/lib/tcl8.2/homematic/homematic.tcl tests/x Makefile CMakePresets.json README.md .gitignore .github/workflows/x.yml'
 # shellcheck disable=SC2086
 python3 "$PRUNE" --match "$LIST" $must >"$T/must" 2>&1
 # shellcheck disable=SC2086
@@ -92,6 +93,46 @@ unmatched=$(awk -F'\t' '$2=="-"{print $1}' "$T/must" | tr '\n' ' ')
 [ -z "$unmatched" ] && ok "every path the build reads is listed ($(wc -l <"$T/must") checked)" || fail "not listed: $unmatched"
 matched=$(awk -F'\t' '$2!="-"{print $1"="$2}' "$T/mustnot" | tr '\n' ' ')
 [ -z "$matched" ] && ok "nothing openccu-lite must not take is listed ($(wc -l <"$T/mustnot") checked)" || fail "listed but must not be: $matched"
+# task 521: the real list on a made-up tree with OpenCCU-Base#414's homebrew files beside stock ones
+# (#414 is not merged): the hb-*/hb_* descriptions, pictures and device descriptions go, the stock
+# ones and the rest of src/devicetypes stay; the prune does not fail on its entries
+mkdir -p "$T/hb"
+(cd "$T/hb" && while read -r f; do mkdir -p "$(dirname "$f")"; echo x >"$f"; done <<'TREE'
+CMakeLists.txt
+cmake/WriteVersionHeader.cmake
+build-tools/bidcos-devicetype-strip
+licenses/licenses.md
+etc/config_templates/crRFD.conf
+firmware/rftypes/rf_cfm_tw.xml
+opt/HMServer/HMIPServer.jar
+opt/HMServer/HMServer.jar
+opt/HMServer/coupling/ESHBridge.jar
+opt/HMServer/groups/groupdefinitions.xml
+opt/HmIP/hmip-copro-update.jar
+src/rfd/rfd.cpp
+src/devicetypes/CMakeLists.txt
+src/devicetypes/rftypes/rf_s.xml
+src/devicetypes/rftypes/hb-uni-sen-cap-moist.xml
+src/devicetypes/rftypes/hb_switch_tp.xml
+src/webui/www/config/img/devices/250/1_hm-lc-sw1-pl.png
+src/webui/www/config/img/devices/250/hb-cdl-6.png
+src/webui/www/config/img/devices/50/1_hm-lc-sw1-pl_thumb.png
+src/webui/www/config/img/devices/50/hb-cdl-6_thumb.png
+src/webui/www_source/config/devdescr/1_hm-lc-sw1-pl.tcl
+src/webui/www_source/config/devdescr/hb-cdl-6.tcl
+src/webui/www_source/create_devdb_tcl.tcl
+src/webui/www_source/utf82ansi.py
+src/webui/www/webui/js/lang/de/translate.lang.js
+src/webui/www/config/stringtable_de.txt
+TREE
+)
+if python3 "$PRUNE" "$LIST" "$T/hb" >"$T/out" 2>&1; then ok "the real list prunes a tree with #414's files: $(cat "$T/out" | sed "s|$T/||")"; else fail "the real list on #414's tree: $(cat "$T/out")"; fi
+hbleft=$(cd "$T/hb" && find . -iname 'hb[-_]*' | LC_ALL=C sort | tr '\n' ' ')
+[ -z "$hbleft" ] && ok "no homebrew file survives the prune (task 521)" || fail "homebrew files kept: $hbleft"
+for f in src/devicetypes/CMakeLists.txt src/devicetypes/rftypes/rf_s.xml src/webui/www/config/img/devices/250/1_hm-lc-sw1-pl.png src/webui/www/config/img/devices/50/1_hm-lc-sw1-pl_thumb.png src/webui/www_source/config/devdescr/1_hm-lc-sw1-pl.tcl; do
+	[ -f "$T/hb/$f" ] || fail "the prune dropped the stock $f"
+done
+[ -f "$T/hb/src/devicetypes/rftypes/rf_s.xml" ] && [ -f "$T/hb/src/webui/www_source/config/devdescr/1_hm-lc-sw1-pl.tcl" ] && ok "the stock descriptions and pictures stay"
 grep -q '^opt/HMServer/HMServer\.jar$' "$LIST" && ok "HMServer.jar is an entry of its own (B-313)" || fail "HMServer.jar is not listed by name"
 grep -Eq '^regex:\^src/' "$LIST" && grep -q 'hss_led|eq3configd|ssdpd' "$LIST" && ok "src/ is one regex that excludes the daemons occulited replaces" || fail "the src/ entry"
 

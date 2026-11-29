@@ -314,6 +314,9 @@ done
 # The WebUI's files that addons read on a CCU, at the CCU's paths (task 331, package/openccu-base),
 # and nothing else of the WebUI under /www/config and /www/webui.
 sh "$(dirname "$0")/webui-files-guard.sh" "${TARGET_DIR}"
+# No homebrew device (OpenCCU-Base#414) in /firmware, among the pictures or in DEVDB.tcl: they come
+# as an addon (task 521; openccu-base-paths.txt prunes them, this catches what the prune misses).
+sh "$(dirname "$0")/hb-devices-guard.sh" "${TARGET_DIR}"
 rm -f "${TARGET_DIR}/www/rega/licenseinfo.htm"
 rmdir "${TARGET_DIR}/www/rega" 2>/dev/null || true
 if [ -e "${TARGET_DIR}/www/rega" ]; then
