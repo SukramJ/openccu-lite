@@ -149,5 +149,22 @@ out=$(run start 2>&1); rc=$?
 run > /dev/null 2>&1; rc=$?
 [ "$rc" = 2 ] && ok "no action: usage, exit 2" || bad "no action exits $rc"
 
+# --- the picture directories (occulited task 200): a state directory named by the path -------------
+fresh_root; with_overlay; not_mounted
+PIC="$R/www/config/img/devices"
+mkdir -p "$PIC/50" "$PIC/250"
+echo png > "$PIC/50/stock_thumb.png"; echo png > "$PIC/250/stock.png"
+out=$(run start 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "start with the picture directories exits 0" || bad "picture start exits $rc: $out"
+PST="$R/usr/local/etc/config/extensions/www-config-img-devices-250"
+[ -d "$PST/upper" ] && [ "$(cat "$PST/image-names")" = stock.png ] && ok "the 250 px directory's state is www-config-img-devices-250" || bad "picture state: $(ls -R "$R/usr/local/etc/config/extensions")"
+[ -d "$ST/upper" ] && ok "rfd's directory keeps its state name rftypes" || bad "rftypes state missing"
+P50="$R/usr/local/etc/config/extensions/www-config-img-devices-50"
+grep -qxF "mount -t overlay overlay -o lowerdir=$PIC/50,upperdir=$P50/upper,workdir=$P50/work $PIC/50" "$CALLS" && ok "the 50 px directory gets its overlay" || bad "calls: $(cat "$CALLS")"
+[ "$(run status /www/config/img/devices/250 | sed -n 's/^state=//p')" = /usr/local/etc/config/extensions/www-config-img-devices-250 ] && ok "status names the picture directory's state" || bad "picture status: $(run status /www/config/img/devices/250)"
+printf '40 20 0:50 / /www/config/img/devices/50 rw - overlay overlay rw\n' > "$T/mountinfo"; : > "$CALLS"
+run reset /www/config/img/devices/50 > /dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && [ "$(sed -n 1p "$CALLS")" = "umount $PIC/50" ] && ok "a picture directory can be reset" || bad "picture reset rc=$rc calls=$(cat "$CALLS")"
+
 [ "$fails" = 0 ] && echo "lite-extension-dirs: all checks passed" || echo "lite-extension-dirs: $fails check(s) failed"
 [ "$fails" = 0 ]

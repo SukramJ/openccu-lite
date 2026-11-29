@@ -2,10 +2,12 @@
 # openccu-lite: writable extension directories on the read-only system partition.
 #
 # An addon that brings device descriptions for devices the image does not know links them into
-# /firmware/rftypes, and rfd reads that directory at its start. On a CCU the addon's script wrote
-# there by remounting / read-write around the write. No addon unit here has CAP_SYS_ADMIN any more
-# (the remount answers "permission denied" and the script goes on), so each directory in DIRS is
-# made writable at boot instead - before rfd reads it and before the addons write to it:
+# /firmware/rftypes, and rfd reads that directory at its start. Its device pictures belong at the
+# CCU's URLs /config/img/devices/{50,250}, which lighttpd serves from /www/config/img/devices/{50,250}
+# (occulited places a confined addon's declared device data there as root). On a CCU the addon's
+# script wrote there by remounting / read-write around the write. No addon unit here has
+# CAP_SYS_ADMIN any more (the remount answers "permission denied" and the script goes on), so each
+# directory in DIRS is made writable at boot instead - before rfd reads it and before the addons write to it:
 #
 #   overlay   where the kernel has overlayfs: lower = the image's directory, upper and work on the
 #             userfs under STATE/<name>/. A firmware update brings new image files in the lower
@@ -14,6 +16,9 @@
 #             STATE/<name>/copy holds a copy of the image's files, refreshed from the image at
 #             every boot so an update's new files arrive, bind-mounted over the directory. What
 #             addons added there is kept.
+#
+# STATE/<name> is a directory's state: rfd's /firmware/rftypes keeps the name rftypes it has had
+# since D-66, every other directory its path with the slashes as dashes (www-config-img-devices-50).
 #
 # The image's names are written to STATE/<name>/image-names before the mount hides the lower
 # directory, so occulited can tell an addon's addition from a replaced or removed image file.
@@ -38,13 +43,21 @@ set -u
 umask 022
 
 ROOT=${OCCU_EXT_ROOT:-}
-DIRS=${OCCU_EXT_DIRS:-/firmware/rftypes}
+DIRS=${OCCU_EXT_DIRS:-/firmware/rftypes /www/config/img/devices/50 /www/config/img/devices/250}
 STATE=${OCCU_EXT_STATE:-/usr/local/etc/config/extensions}
 FORCE_MODE=${OCCU_EXT_MODE:-}
 MOUNTINFO=${OCCU_EXT_MOUNTINFO:-/proc/self/mountinfo}
 FILESYSTEMS=${OCCU_EXT_FILESYSTEMS:-/proc/filesystems}
 
 say() { echo "lite-extension-dirs: $*"; }
+
+# the state directory's name of an extension directory (see the header)
+state_name() {
+  case "$1" in
+    /firmware/rftypes) echo rftypes ;;
+    *) echo "$1" | sed -e 's|^/||' -e 's|/|-|g' ;;
+  esac
+}
 
 # the file system type mounted on a directory (the topmost mount), or nothing
 mounted_type() {
@@ -131,7 +144,7 @@ sync_copy() {
 
 mount_dir() {
   dir=$1
-  name=${dir##*/}
+  name=$(state_name "${dir}")
   st="${STATE}/${name}"
   rdir="${ROOT}${dir}"
   rst="${ROOT}${st}"
@@ -172,7 +185,7 @@ mount_dir() {
 
 status_dir() {
   dir=$1
-  name=${dir##*/}
+  name=$(state_name "${dir}")
   st="${STATE}/${name}"
   rdir="${ROOT}${dir}"
   rst="${ROOT}${st}"
@@ -220,7 +233,7 @@ status_dir() {
 
 reset_dir() {
   dir=$1
-  name=${dir##*/}
+  name=$(state_name "${dir}")
   st="${STATE}/${name}"
   rdir="${ROOT}${dir}"
   rst="${ROOT}${st}"
