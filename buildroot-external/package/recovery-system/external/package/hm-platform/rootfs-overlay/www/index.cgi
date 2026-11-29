@@ -158,6 +158,9 @@ cat <<EOF
       <tr>
         <td><div><input class="NavButton" type="button" onclick="confirmAction(1,this.value);" value="Reset Network Settings"></div></td>
       </tr>
+      <tr>
+        <td><div><input class="NavButton" type="button" onclick="confirmAction(2,this.value);" value="Reset Admin Passwords"></div></td>
+      </tr>
       <tr><td><hr noshade size="4" color="white"></td></tr>
       <tr>
         <td><div><input class="NavButton" type="button" onclick="postAction('cgi-bin/safemode_boot.cgi');" value="Safe Mode Reboot"></div></td>
@@ -336,6 +339,14 @@ cat <<EOF
             elmConfirmActionText.innerHTML = "Do you really want to reset the network settings?";
             elmBtnConfirmYes.onclick = function () {
               postAction('cgi-bin/network_reset.cgi');
+             };
+            break;
+          case 2:
+            elmConfirmActionText.innerHTML = "Do you really want to reset the access of all administrators and the password of the OS root user (console)?<br/><br/>"
+              + "<span style='font-size: 60%;'>The reset is performed during the next normal boot: the administrators' passwords and passkeys are removed, their sessions ended "
+              + "and the API tokens with administrator rights revoked. Afterwards the system asks for a new administrator password. Until then anyone who opens it can set one!</span>";
+            elmBtnConfirmYes.onclick = function () {
+              postAction('cgi-bin/admin_password_reset.cgi');
              };
             break;
         }

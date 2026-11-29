@@ -3,8 +3,8 @@
 
 Upstream's test (OpenCCU #4780) on openccu-lite's paths: the CGIs and index.cgi are still
 in hm-platform's rootfs overlay (upstream moved them to overlay/base/www in #4237), the
-library and fwinstall.sh are in overlay/base; openccu-lite has no admin_password_reset.cgi
-(B-375).
+library and fwinstall.sh are in overlay/base (B-375). admin_password_reset.cgi is upstream's
+#4778 with the reset done by occulited (task 519).
 """
 import os
 from pathlib import Path
@@ -26,11 +26,12 @@ FWINSTALL = RECOVERY / "bin/fwinstall.sh"
 CGI_DIR = WWW / "cgi-bin"
 
 # every recovery action (all of them change the storage or reboot the system)
-ACTIONS = ("check_storage", "clone_system", "create_backup",
+ACTIONS = ("admin_password_reset", "check_storage", "clone_system", "create_backup",
            "factory_reset", "firmware_update", "network_reset", "normal_boot",
            "restore_backup", "safemode_boot")
 # actions that just modify a file on /userfs and reboot
-SIMPLE_REBOOT_ACTIONS = ("network_reset", "normal_boot", "safemode_boot")
+SIMPLE_REBOOT_ACTIONS = ("admin_password_reset", "network_reset", "normal_boot",
+                         "safemode_boot")
 HOST = "192.168.1.10"
 
 

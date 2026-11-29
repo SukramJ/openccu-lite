@@ -143,7 +143,13 @@ socket's directory is reachable for that addon's group alone. The mechanism and 
   renaming the host or the domain orphans every passkey, and the Network page warns before one. A sign count that goes
   backwards (a cloned key) is refused. Adding and removing a passkey asks for the password again. An administrator
   removes another account's passkeys on System → Users. Locked out entirely, root on the console runs `occulited admin
-  reset-auth <user>`: the account's passkeys removed, a one-time password set, its sessions ended.
+  reset-auth <user>`: the account's passkeys removed, a one-time password set, its sessions ended. Without the
+  console, the recovery's **Reset Admin Passwords** does it for every administrator: at the next start their
+  passwords and passkeys are removed, their sessions ended, the API tokens with Full access or `auth:admin` revoked
+  and root's console password cleared; the system then asks for a new administrator password, and the Status page
+  says for a week that the access was reset through the recovery. Whoever can start the recovery could already
+  erase the system with its factory reset; its actions take a POST from the recovery's own page only (an
+  `Origin`/`Referer` check against the host) and run one at a time.
 - **The identity provider** (OpenID Connect, with state, nonce and PKCE): a provider login is the local account of the
   same user name; nothing is created from a provider identity, and an unknown name is refused and logged. Password
   login beside the provider is a switch; switched off, the provider is the only way in through the browser. **The way
