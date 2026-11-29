@@ -48,7 +48,7 @@ check_certificate() {
   # would otherwise fail the one-day check on the very reload that installs it.
   [[ -f /etc/config/server.pem.managed || -f /etc/config/server.pem.acme ]] && return 0
   # the address the certificate names; empty while the system has no IPv4 route
-  IP=$(ip -4 route get 1 2>/dev/null | head -1 | cut -d' ' -f8 | tr -d '\n')
+  IP=$(ip -4 route get 1 2>/dev/null | sed -n '1s/.*[[:space:]]src[[:space:]]\{1,\}\([0-9.]\{1,\}\).*/\1/p')
   # check if a valid/non-expired SSL cert exists and if
   # not we regenerate it.
   if ! /usr/bin/openssl x509 -checkend 86400 -noout -in /etc/config/server.pem 2>/dev/null >/dev/null; then

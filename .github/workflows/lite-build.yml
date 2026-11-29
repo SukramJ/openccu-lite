@@ -61,6 +61,7 @@ jobs:
           sh scripts/testcases/multimacd-loglevel-test.sh
           sh scripts/testcases/lite-recovery-log-test.sh
           sh scripts/testcases/lite-recovery-hbrf-led-test.sh
+          sh scripts/testcases/lite-route-src-test.sh
       - name: The out-of-tree modules carry the kernel's key
         # the guard the lite post-build runs on the image: an updates/ module signed with another key
         # than the kernel's is refused at boot (CONFIG_MODULE_SIG_FORCE), the radio drivers first
