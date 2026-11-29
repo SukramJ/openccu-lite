@@ -16,7 +16,7 @@
 #
 ################################################################################
 
-GENERIC_RAW_UART_VERSION = v2.1.0-dev.0
+GENERIC_RAW_UART_VERSION = v2.1.0-dev.1
 GENERIC_RAW_UART_SITE = $(call github,openccu-lite,piVCCU,$(GENERIC_RAW_UART_VERSION))
 GENERIC_RAW_UART_LICENSE = GPL2
 GENERIC_RAW_UART_LICENSE_FILES = LICENSE
