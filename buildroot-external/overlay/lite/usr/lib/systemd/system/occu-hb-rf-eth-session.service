@@ -4,6 +4,12 @@
 #
 # Root, because it reads the daemons' /proc/<pid>/fd and asks systemd for the restart; nothing else
 # is writable than the stamp under /run/occulite, and it needs no network.
+#
+# Logging: LogLevelMax=notice. The timer starts this every 30 s, and systemd's own "Starting ...",
+# "Deactivated successfully" and "Finished ..." were three info lines each time, some 8,600 a day;
+# the limit also holds back those lines of the service manager about this unit. A failure is still
+# logged (warning), and so are the script's lines, which carry the notice or warning prefix and
+# appear only when the gateway lost its session.
 [Unit]
 Description=HB-RF-ETH session check
 ConditionPathExists=/sys/class/hb-rf-eth/hb-rf-eth/session_lost
@@ -20,3 +26,4 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateNetwork=yes
 NoNewPrivileges=yes
+LogLevelMax=notice

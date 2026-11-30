@@ -1,5 +1,11 @@
 # openccu-lite: replaces S11qemu-guest-agent (package/qemu-guest-agent installs
 # that script for busybox init only). The agent runs in the foreground.
+#
+# Logging: qemu-ga writes every command call to syslog at info, whatever its own log level says
+# (-v only adds debug lines to its log file, stderr). Proxmox pings the agent about every 11 s, so
+# "guest-ping called" alone was some 7,800 journal lines a day, burying the rest. journald drops
+# exactly that message; every other command call (a shutdown, a file system freeze) and qemu-ga's
+# warnings and errors stay.
 [Unit]
 Description=QEMU guest agent
 ConditionPathExists=/dev/virtio-ports/org.qemu.guest_agent.0
@@ -9,6 +15,7 @@ Type=simple
 ExecStart=/usr/bin/qemu-ga --fsfreeze-hook -m virtio-serial -p /dev/virtio-ports/org.qemu.guest_agent.0
 Restart=on-failure
 RestartSec=5
+LogFilterPatterns=~^info: guest-ping called$
 
 [Install]
 WantedBy=multi-user.target

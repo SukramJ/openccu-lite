@@ -65,6 +65,14 @@ echo "1150.0 0.0" >"$T/uptime"; run
 
 # the units
 grep -q '^ConditionPathExists=/sys/class/hb-rf-eth/hb-rf-eth/session_lost$' "$U/occu-hb-rf-eth-session.service" && ok "skipped without the driver" || bad "the service's condition"
+# task 524: the runs every 30 s stay out of the journal (systemd's Starting/Deactivated/Finished are
+# info), a failure and the script's own lines (notice, warning) do not
+grep -q '^LogLevelMax=notice$' "$U/occu-hb-rf-eth-session.service" && ok "the service logs nothing below notice" || bad "occu-hb-rf-eth-session.service: LogLevelMax=notice"
+if grep 'echo "' "$SCRIPT" | grep -v '>"\$STAMP"' | grep -qv 'echo "<[45]>'; then
+  bad "every line the script logs carries <5> or <4>: $(grep 'echo "' "$SCRIPT" | grep -v '>"\$STAMP"' | grep -v 'echo "<[45]>')"
+else
+  ok "every line the script logs carries a notice or warning prefix"
+fi
 grep -q '^OnUnitInactiveSec=30$' "$U/occu-hb-rf-eth-session.timer" && ok "the timer's period" || bad "the timer's period"
 # B-351: the timer runs only while the driver's device is there, so a system without an HB-RF-ETH
 # gets no "skipped, unmet condition" journal line every 30 s

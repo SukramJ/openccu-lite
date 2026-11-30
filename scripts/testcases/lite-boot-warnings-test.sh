@@ -113,6 +113,15 @@ has "$EXT/overlay/lite/etc/systemd/journald.conf.d/10-openccu-lite.conf" 'Audit=
 has "$EXT/overlay/lite/usr/libexec/occu/initscript-wrapper" '= stopping ] && exit 0' "the init-script wrapper starts and reloads nothing while the system stops"
 has "$U/occu-zram-swap.service" '[ "$$(systemctl is-system-running)" = stopping ] ||' "the zram swap is not removed at a shutdown"
 has "$U/lighttpd.service" 'LogFilterPatterns=~^\(\.\./src/gw_backend\.c\.[0-9]+\) (establishing connection failed: socket: tcp:127\.0\.0\.1:' "lighttpd's refused loopback backends are dropped"
+# task 524: qemu-ga's "guest-ping called" (Proxmox pings every ~11 s) is dropped, and only that line
+QGA=$(sed -n 's/^LogFilterPatterns=~//p' "$U/qemu-guest-agent.service")
+if [ "$QGA" = '^info: guest-ping called$' ] && printf 'info: guest-ping called\n' | grep -Eq "$QGA" &&
+  ! printf 'info: guest-shutdown called, mode: powerdown\ninfo: guest-ping called twice\nerror: guest-ping called\n' | grep -Eq "$QGA"; then
+  ok "qemu-ga's ping line is dropped, its other command calls and errors stay"
+else
+  bad "qemu-guest-agent.service must carry LogFilterPatterns=~^info: guest-ping called\$ (has: '$QGA')"
+fi
+[ "$(grep -c '^LogFilterPatterns=' "$U/qemu-guest-agent.service")" = 1 ] && ! grep -q '^LogLevelMax=' "$U/qemu-guest-agent.service" && ok "qemu-ga has no other filter or level limit" || bad "qemu-guest-agent.service filters more than the ping"
 
 # the boot journal's lines that were no warnings of anything wrong: the progress helper bound to a
 # skipped splash, the paths tmpfiles found declared twice, and the first boot on a CCU3's userfs

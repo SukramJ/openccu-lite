@@ -11,6 +11,9 @@
 #
 # Not a restart loop: at most one restart per MIN_INTERVAL seconds, whatever the flag says.
 #
+# Its lines carry a syslog prefix: the unit logs nothing below notice (LogLevelMax=notice, the
+# timer's runs every 30 s stay out of the journal), and these lines must pass.
+#
 # The environment overrides are for scripts/testcases/lite-hb-rf-eth-session-test.sh.
 set -u
 FLAG=${HB_RF_ETH_SESSION_FLAG:-/sys/class/hb-rf-eth/hb-rf-eth/session_lost}
@@ -25,7 +28,7 @@ MIN_INTERVAL=${HB_RF_ETH_SESSION_MIN_INTERVAL:-150}
 now=$(cut -d. -f1 "$UPTIME")
 last=$(cat "$STAMP" 2>/dev/null) || last=
 if [ -n "$last" ] && [ "$now" -ge "$last" ] && [ $((now - last)) -lt "$MIN_INTERVAL" ]; then
-  echo "session_lost still set, $((now - last)) s after the last restart: waiting"
+  echo "<5>session_lost still set, $((now - last)) s after the last restart: waiting"
   exit 0
 fi
 
@@ -53,11 +56,11 @@ else
 fi
 if [ -z "$units" ]; then
   # the flag outlives nothing that matters: whoever opens the module next starts afresh
-  echo "session_lost set, but no daemon holds a raw UART"
+  echo "<4>session_lost set, but no daemon holds a raw UART"
   exit 0
 fi
 
 echo "$now" >"$STAMP"
-echo "HB-RF-ETH started a new session, the radio module's state is unknown: restarting$units"
+echo "<5>HB-RF-ETH started a new session, the radio module's state is unknown: restarting$units"
 # shellcheck disable=SC2086 # the list of units
 exec "$SYSTEMCTL" restart $units
