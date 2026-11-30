@@ -1,0 +1,114 @@
+#!/bin/sh
+# openccu-lite: hmipserver.service's ExecStartPost before the ready step - a watchdog for a start of
+# HMIPServer.jar whose radio adapter handshake stalls.
+#
+# The server opens the radio module only after it has loaded its device data, and the handshake
+# then takes well under a second: "Update security counter to calculation", "TRX adapter has N
+# link partners" and "Adapter with Access Point id ... initialized" follow each other within about
+# 0.2 s (measured on a Pi 4), whatever the number of devices. When that handshake stalls after the
+# security counter step (seen after a backup import, openccu-lite#26), the adapter never comes up,
+# the server logs "... still not met ... (still unfulfilled: [connector.open])" every 7 s, it never
+# signals it is started, and the unit stays "activating" until TimeoutStartSec= (420 s) - HmIP-RF
+# is down all that time. A restart cures it.
+#
+# The watch restarts the unit only when all of these hold:
+#   - the server logged "Update security counter to calculation" at least DELAY seconds ago (120 s:
+#     some 600 times the measured handshake),
+#   - no "Adapter ... initialized" line came after it,
+#   - the server logged "still unfulfilled: [...connector.open...]" within the last FRESH seconds -
+#     it says itself it is still waiting for the adapter, so a line the unit's log rate limit held
+#     back cannot make a healthy start look stalled,
+#   - the unit is still "activating" with the JVM this start began as its main process, and the
+#     system does not shut down, a radio change does not hold the units and the recovery is not due.
+# Stalls before the security counter step (a module firmware update runs there and takes minutes)
+# are not touched; TimeoutStartSec= stays the backstop for them and for every other case. The lines
+# of the adapter handshake are logged at info whatever the Log page's level (the log4j2 template
+# fixes their logger); the connector line comes at the warn default, so at the level "error" the
+# watch sees nothing and does nothing.
+#
+# Limits: at most MAX restarts per boot (the count lives in /run), only for HMIPServer.jar
+# (HMIP_CLASS from the unit's environment; HMServer.jar with HmIP set to none is not watched). The
+# watch ends when the unit leaves "activating" or after LIMIT seconds; the unit's stop ends it too:
+# it runs in the unit's control group.
+#
+# Usage (the unit's line): lite-hmip-adapter-watch           - forks the watch and returns at once
+#                          lite-hmip-adapter-watch --watch   - the watch itself, in the foreground
+set -u
+DELAY=${HMIP_ADAPTER_WATCH_DELAY:-120}
+FRESH=${HMIP_ADAPTER_WATCH_FRESH:-30}
+POLL=${HMIP_ADAPTER_WATCH_POLL:-10}
+LIMIT=${HMIP_ADAPTER_WATCH_LIMIT:-420}
+MAX=${HMIP_ADAPTER_WATCH_MAX:-2}
+UNIT=hmipserver.service
+SYSTEMCTL=${HMIP_ADAPTER_WATCH_SYSTEMCTL:-systemctl}
+JOURNALCTL=${HMIP_ADAPTER_WATCH_JOURNALCTL:-journalctl}
+UPTIME=${HMIP_ADAPTER_WATCH_UPTIME:-/proc/uptime}
+STATE=${HMIP_ADAPTER_WATCH_STATE:-/run/lite-hmip-adapter-watch}
+RADIO_DIR=${OCCU_RADIO_RUN_DIR:-/run/occulite/radio}
+RECOVERY=${HMIP_ADAPTER_WATCH_RECOVERY:-/usr/local/.recoveryMode}
+SERVER_CLASS=de.eq3.ccu.server.ip.HMIPServer
+
+if [ "${1:-}" != --watch ]; then
+  [ "${HMIP_CLASS:-}" = "$SERVER_CLASS" ] || exit 0
+  [ -n "${MAINPID:-}" ] || exit 0
+  "$0" --watch </dev/null &
+  exit 0
+fi
+
+[ "${HMIP_CLASS:-}" = "$SERVER_CLASS" ] || exit 0
+pid=${MAINPID:-}
+case "$pid" in '' | *[!0-9]*) exit 0 ;; esac
+
+now() { cut -d. -f1 "$UPTIME"; }
+
+# still this start, and nothing else going on
+starting() {
+  [ "$("$SYSTEMCTL" show -p MainPID --value "$UNIT" 2>/dev/null)" = "$pid" ] || return 1
+  [ "$("$SYSTEMCTL" show -p ActiveState --value "$UNIT" 2>/dev/null)" = activating ] || return 1
+  [ "$("$SYSTEMCTL" is-system-running 2>/dev/null)" = stopping ] && return 1
+  [ -e "$RADIO_DIR/changing" ] && return 1
+  [ -e "$RECOVERY" ] && return 1
+  return 0
+}
+
+# stalled <now>: the JVM's own lines, with their seconds since the boot, show the stall. Prints the
+# seconds since the security counter line when it does.
+stalled() {
+  "$JOURNALCTL" -q --no-pager -o short-monotonic "_PID=$pid" 2>/dev/null |
+    awk -v now="$1" -v delay="$DELAY" -v fresh="$FRESH" '
+      { t = $0; sub(/^\[ */, "", t); sub(/\].*/, "", t); t = int(t) }
+      /Update security counter to calculation/ { anchor = t; seen = 1; init = 0; stuck = -1 }
+      /Adapter with Access Point id .* initialized/ { init = 1 }
+      /still unfulfilled: \[[^]]*connector\.open/ { if (seen) stuck = t }
+      END {
+        if (!seen || init || stuck < 0) exit 1
+        if (now - anchor < delay || now - stuck > fresh) exit 1
+        print now - anchor
+      }'
+}
+
+begin=$(now)
+while :; do
+  sleep "$POLL"
+  starting || exit 0
+  t=$(now)
+  [ $((t - begin)) -le "$LIMIT" ] || exit 0
+  since=$(stalled "$t") || continue
+  # the server may have finished while the journal was read
+  starting || exit 0
+  break
+done
+
+mkdir -p "$STATE" 2>/dev/null
+count=0
+[ -r "$STATE/restarts" ] && read -r count _ <"$STATE/restarts"
+case "$count" in '' | *[!0-9]*) count=0 ;; esac
+if [ "$count" -ge "$MAX" ]; then
+  # <4>: journald stores the line as a warning; the unit's start timeout stays the backstop
+  echo "<4>lite-hmip-adapter-watch: the radio adapter is still not initialized $since s after the security counter step; not restarting again ($count restarts this boot, at most $MAX) - the unit's start timeout ends this start"
+  exit 0
+fi
+count=$((count + 1))
+echo "$count" >"$STATE/restarts"
+echo "<4>lite-hmip-adapter-watch: the radio adapter is not initialized $since s after the security counter step and hmipserver still waits for it, restarting hmipserver ($count of at most $MAX this boot)"
+exec "$SYSTEMCTL" --no-block restart "$UNIT"

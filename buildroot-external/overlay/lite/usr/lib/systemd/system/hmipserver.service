@@ -90,6 +90,12 @@ Environment="HMIP_ARGS=/var/etc/crRFD.conf /var/etc/HMServer.conf"
 Environment=LD_PRELOAD=/usr/lib/openccu-lite/libbindlo.so
 Environment=BINDLO_PORTS=39292
 ExecStart=/opt/java/bin/java $HMIP_JAVA_OPTS -Dlog4j.configurationFile=file:///var/etc/log4j2.xml -Dfile.encoding=ISO-8859-1 -cp ${HMIP_CLASSPATH} ${HMIP_CLASS} $HMIP_ARGS
+# Before the ready step, which waits for the server's started marker: HMIPServer.jar's radio adapter
+# handshake can stall after its security counter step, and the unit then stays activating until
+# TimeoutStartSec=. The watch restarts the unit when the handshake has not finished 120 s after that
+# step while the server still logs that it waits for the adapter, at most twice per boot; it runs in
+# the background, in this unit's control group. See the script.
+ExecStartPost=-+/usr/libexec/occu/lite-hmip-adapter-watch
 ExecStartPost=+/usr/bin/occulited radio ready hmipserver
 # A workaround, to be removed once upstream fixes it
 # (https://github.com/OpenCCU/OpenCCU-Base/issues/392): HMIPServer.jar can hang in its start with
