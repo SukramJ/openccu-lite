@@ -24,6 +24,15 @@
 # alive when a unit's ExecStartPre had ended, was systemd's "Found left-over process (timeout)"
 # in the next step of the unit at every boot.
 #
+# "ready" is psplash-start's ExecStartPost: buildroot's unit is Type=exec, so systemd counts
+# psplash started once it is exec'd - before it has made its FIFO and opened it for reading - and
+# psplash-systemd (After=, BindsTo=) opened the FIFO in that gap now and then: "Error unable to open
+# fifo", a failed unit at boot. "ready" waits until psplash ($MAINPID) holds the FIFO open, up to
+# 5 s, or until psplash is gone (a framebuffer that vanished: it ends with 255, which the drop-in
+# counts as success), and always succeeds. Type=notify would be exact (psplash sends READY=1 once
+# the FIFO and the framebuffer are open), but a psplash that ends before READY=1 is a failed unit
+# whatever its exit status, and that is the vanished framebuffer's case.
+#
 # The paths and systemctl can be pointed elsewhere for scripts/testcases/lite-boot-screen-test.sh.
 set -u
 
@@ -33,6 +42,7 @@ STATE=${OCCU_PSPLASH_STATE:-/run/lite-psplash}
 CGROUP=${OCCU_PSPLASH_CGROUP:-/proc/self/cgroup}
 SYSTEMCTL=${OCCU_SYSTEMCTL:-systemctl}
 FINISHED="${STATE}/boot-finished"
+PROC=${OCCU_PROC:-/proc}
 
 splash_up() {
   [ -p "${FIFO}" ] && pidof psplash >/dev/null 2>&1
@@ -120,8 +130,21 @@ case "${1-}" in
   quit)
     psplash_write "QUIT"
     ;;
+  ready)
+    pid=${MAINPID-}
+    [ -n "${pid}" ] || exit 0
+    i=0
+    while [ "${i}" -lt 50 ]; do
+      [ -d "${PROC}/${pid}" ] || exit 0
+      for fd in "${PROC}/${pid}"/fd/*; do
+        [ "$(readlink "${fd}" 2>/dev/null)" = "${FIFO}" ] && exit 0
+      done
+      sleep 0.1
+      i=$((i + 1))
+    done
+    ;;
   *)
-    echo "usage: ${0##*/} {boot <SXXname>|done <SXXname>|finish <text>|msg <text>|progress <n>|quit}" >&2
+    echo "usage: ${0##*/} {boot <SXXname>|done <SXXname>|finish <text>|msg <text>|progress <n>|quit|ready}" >&2
     exit 1
     ;;
 esac

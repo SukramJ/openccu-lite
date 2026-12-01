@@ -8,7 +8,8 @@
 #     hint without the bar, the console line only where a getty on tty2 is enabled, the console
 #     and /run/issue.
 #   - The units: every "boot" has its "done"; the getty is enabled and ordered after the message;
-#     psplash's text height patch is there.
+#     psplash's text height patch is there; psplash-start is started only once psplash holds its FIFO
+#     open (B-377: psplash-systemd failed with "unable to open fifo" now and then).
 #
 # B-126: the bar stayed over the end-of-boot hint, and the splash showed whichever unit had started
 # last ("Starting rfd..." for 45 s while hmipserver's JVM was starting).
@@ -239,6 +240,27 @@ if cat "$U/psplash-start.service" "$U/psplash-start.service.d/"*.conf "$U/psplas
 else
   ok "nothing in the overlay restarts psplash-start or psplash-systemd"
 fi
+# B-377: psplash-start (Type=exec) is started only once psplash holds its FIFO open, so
+# psplash-systemd, ordered after it, never opens the FIFO before it is there and read
+grep -qx 'ExecStartPost=/usr/libexec/occu/lite-psplash ready' "$DI" && ok "psplash-start waits for psplash's FIFO (ExecStartPost=lite-psplash ready)" || bad "psplash-start's drop-in must carry ExecStartPost=/usr/libexec/occu/lite-psplash ready"
+P="$T/proc"
+rdy() { rm -rf "$P"; mkdir -p "$P/4242/fd"; }
+ready() { OCCU_PROC="$P" MAINPID=4242 sh "$PSP" ready; }
+rdy; ln -s /dev/null "$P/4242/fd/0"; ln -s "$T/fifo" "$P/4242/fd/3"
+s0=$(date +%s); ready; rc=$?; s1=$(date +%s)
+[ "$rc" = 0 ] && [ $((s1 - s0)) -le 1 ] && ok "ready: psplash holds the FIFO open, at once" || bad "ready with the FIFO open: rc=$rc after $((s1 - s0)) s"
+rdy; ln -s /dev/null "$P/4242/fd/0"
+( sleep 1; ln -s "$T/fifo" "$P/4242/fd/4" ) &
+s0=$(date +%s); ready; rc=$?; s1=$(date +%s); wait
+[ "$rc" = 0 ] && [ $((s1 - s0)) -ge 1 ] && [ $((s1 - s0)) -le 3 ] && ok "ready waits for psplash to open its FIFO" || bad "ready before the FIFO is open: rc=$rc after $((s1 - s0)) s"
+rdy; rmdir "$P/4242/fd" "$P/4242"
+s0=$(date +%s); ready; rc=$?; s1=$(date +%s)
+[ "$rc" = 0 ] && [ $((s1 - s0)) -le 1 ] && ok "ready: psplash gone (no framebuffer, exit 255), no wait" || bad "ready with psplash gone: rc=$rc after $((s1 - s0)) s"
+rdy; ln -s /dev/null "$P/4242/fd/0"; ln -s "$T/other" "$P/4242/fd/3"
+s0=$(date +%s); ready; rc=$?; s1=$(date +%s)
+[ "$rc" = 0 ] && [ $((s1 - s0)) -ge 4 ] && [ $((s1 - s0)) -le 7 ] && ok "ready gives up after 5 s and still succeeds" || bad "ready without the FIFO ever opened: rc=$rc after $((s1 - s0)) s"
+s0=$(date +%s); OCCU_PROC="$P" env -u MAINPID sh "$PSP" ready; rc=$?; s1=$(date +%s)
+[ "$rc" = 0 ] && [ $((s1 - s0)) -le 1 ] && ok "ready without a main process: nothing to wait for" || bad "ready without MAINPID: rc=$rc after $((s1 - s0)) s"
 grep -qxF '+  *height = h + font->height;' "$EXT/patches/psplash/0004-text-height.patch" && ok "psplash sizes a text by its lines (0004-text-height.patch)" || bad "patches/psplash/0004-text-height.patch is missing or changed"
 
 # --- the splash logo (task 112): every lite product with psplash uses the lite logo, the post-build
