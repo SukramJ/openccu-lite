@@ -3,9 +3,11 @@
 #
 # "Edit unit..." on the Services page shows `systemctl cat`, the Log page shows the journal, and
 # /etc on the box is there to be read. Roadmap references ("task 20", "D-30", "B-3", "Q-5",
-# "OQ-1", "28.8") mean nothing there. Checked: every file under buildroot-external/overlay/lite*/,
-# and every file of the other overlays (the ones shared with upstream, which the lite images carry
-# as well) that says "openccu-lite" - a lite edit of an upstream file:
+# "OQ-1", "28.8") mean nothing there. Checked, in the system's overlays (buildroot-external/overlay/)
+# and in the recovery system's (buildroot-external/package/recovery-system/external/overlay/), whose
+# pages and messages a user reads as well: every file under <overlays>/lite*/, and every file of the
+# other overlays (the ones shared with upstream, which the lite images carry as well) that says
+# "openccu-lite" - a lite edit of an upstream file:
 #
 #   - every file that is not a script (units, drop-ins, timers, targets, presets, the
 #     journald/system drop-ins, the configuration templates, lighttpd's fragments): whole file;
@@ -30,6 +32,11 @@ WHOLE_SCRIPTS="usr/libexec/occu/addon-rc-wrapper"
 # expressions ({1,2}): mawk 1.3.4-20200120 (Debian bookworm's) has none and would match nothing.
 ID_RE='(^|[^A-Za-z0-9_-])(D|B|OQ|Q|A)-[0-9]+|[Tt]asks? [0-9]+|Aufgabe [0-9]+|(^|[^0-9.])[1-9][0-9]\.[0-9][0-9]?([^0-9.]|$)'
 
+# the system's overlays must be there; the recovery system's are checked whenever they are
+OVERLAYS="buildroot-external/overlay"
+RECOVERY_OVERLAYS=buildroot-external/package/recovery-system/external/overlay
+[ -d "$RECOVERY_OVERLAYS" ] && OVERLAYS="$OVERLAYS $RECOVERY_OVERLAYS"
+
 set -- buildroot-external/overlay/lite*
 [ -d "$1" ] || { echo "lite-id-guard: no buildroot-external/overlay/lite* under $ROOT" >&2; exit 2; }
 
@@ -37,11 +44,15 @@ LIST=$(mktemp)
 FOUND=$(mktemp)
 trap 'rm -f "$LIST" "$FOUND"' EXIT
 {
-  find "$@" -type f
-  # the shared overlays: only the files with a lite edit - upstream's own text is not ours to judge
-  for d in buildroot-external/overlay/*; do
-    case "$d" in buildroot-external/overlay/lite*) continue ;; esac
-    [ -d "$d" ] && grep -rlF 'openccu-lite' "$d"
+  for o in $OVERLAYS; do
+    for d in "$o"/*; do
+      [ -d "$d" ] || continue
+      case "$d" in
+        "$o"/lite*) find "$d" -type f ;;
+        # the shared overlays: only the files with a lite edit - upstream's own text is not ours to judge
+        *) grep -rlF 'openccu-lite' "$d" ;;
+      esac
+    done
   done
 } | LC_ALL=C sort >"$LIST"
 

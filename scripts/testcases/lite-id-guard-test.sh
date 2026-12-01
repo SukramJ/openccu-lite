@@ -63,6 +63,20 @@ else grep -q 'overlay/base/etc/lighttpd/conf.d/httpsredirect.conf:1:' "$T/out" &
 clean; printf '%s\n' 'echo "openccu-lite: done (B-27)"' >> "$O/base/etc/init.d/S50foo"
 if run; then fail "a lite edit's output in a shared overlay's script passes"; else ok "a lite edit's output in a shared overlay's script fails"; fi
 
+RO="$T/root/buildroot-external/package/recovery-system/external/overlay"
+clean; mkdir -p "$RO/lite/www/css" "$RO/base/www/cgi-bin"
+printf '%s\n' '/* the recovery page */' 'body { color: #000 }' > "$RO/lite/www/css/index.css"
+printf '%s\n' '#!/bin/sh' '# upstream text that happens to say task 7' 'echo "Content-Type: text/html"' > "$RO/base/www/cgi-bin/upstream.cgi"
+if run; then ok "a clean recovery overlay passes ($(tail -1 "$T/out"))"; else fail "a clean recovery overlay fails:"; cat "$T/out"; fi
+
+clean; mkdir -p "$RO/lite/www/css"; printf '%s\n' '/* the dark logo (task 412) */' > "$RO/lite/www/css/index.css"
+if run; then fail "an id in the recovery system's lite overlay passes"
+else grep -q 'recovery-system/external/overlay/lite/www/css/index.css:1:' "$T/out" && ok "an id in the recovery system's lite overlay fails, with file and line" || { fail "wrong finding"; cat "$T/out"; }; fi
+
+clean; mkdir -p "$RO/base/www/cgi-bin"
+printf '%s\n' '#!/bin/sh' '# openccu-lite: a lite edit' 'echo "openccu-lite: not available (B-12)"' > "$RO/base/www/cgi-bin/lite_unavailable.cgi"
+if run; then fail "a lite edit's output in the recovery system's shared overlay passes"; else ok "a lite edit's output in the recovery system's shared overlay fails"; fi
+
 clean; rm -rf "$T/root/buildroot-external/overlay/lite"
 if run; then fail "a root without overlay/lite* passes"; else ok "a root without overlay/lite* is refused"; fi
 
