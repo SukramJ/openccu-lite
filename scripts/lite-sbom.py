@@ -706,9 +706,11 @@ def jar_maven_libraries(path):
 
 
 def merge_libraries(listed, found):
-    """The listed libraries, then the ones found in the JAR's metadata that the list misses."""
-    seen = {(c["group"], c["purl"].rsplit("@", 1)[0]) for c in listed}
-    return listed + [c for c in found if (c["group"], c["purl"].rsplit("@", 1)[0]) not in seen]
+    """The listed libraries, then the ones found in the JAR's metadata that the list misses. A library
+    the list names in the same version is listed once (the list's entry); in another version the
+    metadata's entry stays beside it, as the metadata is what the JAR bundles (B-379)."""
+    seen = {c["purl"] for c in listed}
+    return listed + [c for c in found if c["purl"] not in seen]
 
 
 def openccu_base(texts, b, errors):

@@ -11,7 +11,8 @@
 #    a group:artifact, a choice); the JAR's own modules (de.eq3*) are not libraries; a library
 #    whose licence neither names is left without one, so --check reports it (no-license).
 # 2. The layout with a list: the list's libraries with the list's licences, then what only the
-#    metadata names; a library in both is listed once.
+#    metadata names; a library in both in the same version is listed once, in another version
+#    (bcprov: the list 1.82, the metadata 1.83) the metadata's version is kept beside the list's (B-379).
 # 3. A JAR with neither a list nor metadata is a gap (jar-empty); a file that is no JAR adds nothing.
 #
 # Usage: sh scripts/testcases/lite-sbom-jar-test.sh    (from the fork's checkout)
@@ -105,11 +106,13 @@ has "[maven-only] errors=[]" && ok "maven-only: no gap" || { fail "maven-only: e
 
 # --- 2. the layout with a list
 sect list > "$T/l"
-[ "$(grep -c '^  pkg:' "$T/l")" = 3 ] && ok "list: three libraries" || { fail "list: count"; cat "$T/l"; }
+[ "$(grep -c '^  pkg:' "$T/l")" = 4 ] && ok "list: four libraries" || { fail "list: count"; cat "$T/l"; }
 [ "$(grep -c '^  pkg:maven/io.netty/netty-common@' "$T/l")" = 1 ] && ok "list: a library in the list and the metadata is listed once" || { fail "list: netty twice"; cat "$T/l"; }
 has "  pkg:maven/org.bouncycastle/bcprov-jdk18on@1.82 name=Bouncy Castle Provider lic=MIT url=https://www.bouncycastle.org/download/bouncy-castle-java/ unlicensed=False" \
 	&& ok "list: the list's own entry kept as the list says" || { fail "list: bouncycastle"; cat "$T/l"; }
-[ "$(sed -n 2p "$T/l" | cut -d' ' -f3)" = "pkg:maven/io.netty/netty-common@4.2.5.Final" ] && [ "$(sed -n 4p "$T/l" | cut -d' ' -f3)" = "pkg:maven/org.jctools/jctools-core@4.0.5" ] \
+has "  pkg:maven/org.bouncycastle/bcprov-jdk18on@1.83 name=Bouncy Castle Provider lic=MIT url= unlicensed=False" \
+	&& ok "list: a library the list names in another version keeps the metadata's version too (B-379)" || { fail "list: bouncycastle's metadata version dropped (B-379)"; cat "$T/l"; }
+[ "$(sed -n 2p "$T/l" | cut -d' ' -f3)" = "pkg:maven/io.netty/netty-common@4.2.5.Final" ] && [ "$(sed -n 4p "$T/l" | cut -d' ' -f3)" = "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.83" ] && [ "$(sed -n 5p "$T/l" | cut -d' ' -f3)" = "pkg:maven/org.jctools/jctools-core@4.0.5" ] \
 	&& ok "list: the list first, then what only the metadata names" || { fail "list: order"; cat "$T/l"; }
 has "  pkg:maven/org.jctools/jctools-core@4.0.5 name=Java Concurrency Tools Core Library lic=Apache-2.0 url= unlicensed=False" \
 	&& ok "list: a library the list misses comes from the metadata" || { fail "list: jctools"; cat "$T/l"; }
