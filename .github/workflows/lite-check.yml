@@ -160,6 +160,7 @@ jobs:
         run: |
           sh scripts/testcases/lite-overlay-prune-test.sh
           sh scripts/testcases/lite-smartd-test.sh
+          sh scripts/testcases/lite-product-packages-test.sh
       - name: The recovery grows the userfs (a loop device in a privileged container)
         run: sh scripts/testcases/lite-userfs-grow-test.sh
       - name: The recovery removes an upload that fwprepare refused (fwinstall.sh in a container)

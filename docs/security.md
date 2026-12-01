@@ -161,7 +161,9 @@ socket's directory is reachable for that addon's group alone. The mechanism and 
   sessions **only as the SHA-256 of their id** — in memory, in its session store and in the gate's mirror on tmpfs —
   so no id is written anywhere. Sessions survive a restart and a reboot; the store is in no backup. A logout,
   *sign out everywhere*, a password change, a changed level or a removed account end the sessions concerned, also when
-  the change is made on the console.
+  the change is made on the console. A program that only asks whether a session still stands
+  (`GET /api/auth/v1/state?peek=1`) does not refresh its idle timer: an addon that holds something open for a session
+  and polls it cannot keep the session alive; every other call counts as activity.
 - **Confirmation inside a session**: the device key sheet, adding an SSH key, setting root's password and adding or
   removing a passkey ask for the password again (or a fresh login at the provider). The ticket is single use, 60
   seconds, bound to the session and the path.
@@ -189,7 +191,9 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
   `/run/occulite/addon-tokens/<id>.api` (0600, the addon's user), never written to `users.json`, gone with the addon.
   It never carries `*`, `auth:admin`, `power`, `backup`, `radio:keys` or a scope for another addon's pages; a
   declaration naming one is logged and left out. So an addon cannot reboot or halt the system or download a backup
-  through the API.
+  through the API. Two scopes exist for an addon's own token alone - no token made by a person carries them:
+  `timers:addon` (its own timers, see *Addons and confinement*) and `meta:interface` (the names of its own
+  interface's devices).
 - **The install token** `/run/occulite/install-token` (root, 0600) opens one route, from the system itself, so that an
   install started on the command line ends up in the addon's unit and policy. It grants root nothing it does not have.
 - **An addon's pages with a token**: a token with the scope `addon:<id>` opens that addon's pages at lighttpd's gate
@@ -286,7 +290,9 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
   `/usr/local/addons/<id>` (directories 0751, files 0640; its `www` stays readable for the web server), and a systemd
   unit the system generates from the addon's start script and its manifest. Root is the deliberate opt-out per addon;
   addons installed before an update to a confining release keep root, once per system. An addon whose manifest has no
-  `runtime` block is marked *undeclared*, and the catalogue marks entries *untested* where nobody has checked them.
+  `runtime` block is marked *undeclared*, and the catalogue marks entries *untested* where nobody has checked them
+  and *root access* (in the warning colour) where the addon's purpose is to give its user root, although its own
+  process runs confined. The marks grant and refuse nothing; they are information before the install.
 - **Its start script runs as its user too**: `info`, `init` and `uninstall` of a confined addon run under its user, not
   as root. The system removes as root what the script cannot (its emptied directories, its web link).
 - **What a manifest may declare** for a confined addon: groups, capabilities, writable paths, data directories, ports,
@@ -302,6 +308,27 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
 - **What a confined addon still reaches**: the loopback, and with it the interface daemons' RPC and every device; the
   local token's names and rooms; its own token's scopes; the ports opened for it; the system's TLS key (`certs`). It
   does not reach the radio keys, occulited's state, another addon's tree or root.
+- **An addon's own timers** (manifest `runtime.timers`, the scope `timers:addon`): an addon that runs jobs on a
+  schedule makes timers `local-<id>-<name>` through the API with its own token, and only its own. It hands over the
+  schedule alone: the timer text is held to a closed list of `[Timer]` settings (no `Unit=`, so a timer starts its own
+  service and nothing else), and **the system renders the service** - the program the manifest names in the addon's
+  root-owned `bin` directory, as the addon's user, with its unit's confinement and no capability, within memory and
+  time limits. The units are written through the helper's existing operation for own timers; the Services page shows
+  them with the addon named, the schedule editable, the service not. They go with the addon.
+- **Reading other addons' data** (manifest `runtime.read_addon_data`, for a backup or sync addon such as
+  lite-addon-sync): a timer of such an addon may name other installed, confined addons, and its service then runs with
+  their own groups besides its own - never a system group, at most 8. File permissions decide what it sees: what those
+  addons keep group-readable, **their configuration with its tokens and passwords included**. The Addons page says
+  so. Without the declaration no timer gets a foreign group. Such an addon relies on the system's `rsync`, which every
+  product ships.
+- **A root shell in a browser tab** (lite-addon-shell, marked *root access*): its process runs confined and holds no
+  right on the system's API; a session is an SSH login to the system's own SSH server on the loopback, as root, with
+  root's password typed for each session. SSH stays the door: *SSH off* switches the shell off. It is off after every
+  install, switched on for a limited time, for administrators' web sessions only (no token), over HTTPS only, refused
+  through a tunnel addon unless allowed, and a shell session ends with the web session that opened it. What changes:
+  **root's password is typed into a page on the system's origin**, which other addons' pages share - such a page
+  cannot open or reach a shell session, but it can imitate the sign-in sheet. A compromise of the addon's confined
+  service is root from the user's next sign-in on, not before (threat model R13).
 - **No quota**: an addon can fill the userfs or the journal (threat model R5).
 - **`requires.lite`** in a manifest is checked for its form only; an install on an older release is not refused yet.
 

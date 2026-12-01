@@ -147,8 +147,11 @@ or as root is the confinement mode (confined is the default, root the opt-out).
 **Wants:** root, the keys, and the metadata — or simply to stay and be useful for its author's purpose.
 
 **Reaches today:** the loopback, which means the interface processes' XML-RPC and therefore the devices; its own
-tree; the local token, which reads names and rooms; its own token's scopes; the system's TLS key (the `certs`
-group); and whatever ports the administrator opened for it.
+tree; the local token, which reads names and rooms; its own token's scopes - with `timers:addon` its own timers, whose
+services the system renders (B5e); the system's TLS key (the `certs` group); and whatever ports the administrator
+opened for it. With `runtime.read_addon_data` its timers' runs also read what the addons they name keep
+group-readable (B5e). The root shell addon, once installed and switched on, turns a stolen administrator's browser into
+root at the next sign-in (B5f).
 
 **In the way:** the confinement (its own user, its own tree, the generated unit, the validator's limits on what a
 manifest may declare), the helper's allowlist for everything that needs root, the firewall's per-addon rules, and the
@@ -455,6 +458,33 @@ command of the system, and only in **interactive** shells, which check at every 
 root's and closed to others. Nothing generic of the helper reaches `/usr/local/etc/profile.d`; the snippet is a named
 operation whose text the helper renders itself.
 
+**B5e, an addon's timers** (`runtime.timers`, the scope `timers:addon`; lite-addon-sync is the first): an addon's own
+token makes, changes and removes timers `local-<id>-<name>`, its own and no other's (`403 addon-only` for everybody
+else, an administrator included; a token made by a person cannot carry the scope). What the addon hands over is a
+schedule: the timer text is held to a closed list (`[Unit]` `Description=`, the `[Timer]` `On…=` settings and their
+companions, `[Install]` `WantedBy=timers.target`) - no `Unit=`, so a timer starts its own service and nothing else.
+The service is the system's: `ExecStart=` the program the manifest names in the addon's root-owned `bin` directory
+(B5d), as the addon's user and groups with its unit's confinement, an empty capability set, `Nice`, idle I/O, a task,
+memory and time limit; rendered again at every start, install, update and policy change, and refused when a person
+edits it on the Services page. Both units are written through the helper's existing allowlist for own timers
+(`local-*`) - no new helper operation. **`runtime.read_addon_data`** lets a timer name other installed, confined addons
+(at most 8, never a system group): its service then carries their groups (`SupplementaryGroups=addon-<x>`) and reads,
+by plain file permissions, what they keep group-readable - their data **and their configuration, tokens and passwords
+in it included**. The Addons page says so; without the declaration no timer gets a foreign group.
+
+**B5f, a root shell in a browser tab** (lite-addon-shell, marked *root access* in the catalogue): the addon's process
+runs confined - no capability, no group, no port, no right on the system's API - and a session is an SSH login to the
+system's SSH server on the loopback, as root, with root's password typed for each session and kept nowhere. sshd stays
+the door: *SSH off* switches the shell off, and the addon never switches SSH on. It is off after every install and
+switched on by an administrator for a limited time (with a notice on the Status page); it serves administrators' web
+sessions only (an API token is refused), over HTTPS only, and is refused through a tunnel addon unless allowed; a
+shell session ends with the web session that opened it (the addon asks with `?peek=1`, which keeps nobody signed in).
+What changes is where root's password is typed: into a page on the system's origin, which every other addon's page
+shares. Such a page cannot open or reach a shell session (the session handle lives in the tab, in no URL or cookie,
+and the shell's pages cannot be framed), but **it can imitate the sign-in sheet** and ask for the password. A flaw in
+the addon's service rides on the sessions open at that moment and sees the passwords typed afterwards: root from the
+user's next sign-in on, not before (R13).
+
 **Has gone wrong here:** X-Sendfile served outside the boundary; an addon's own unit file gave it root (a unit in the
 addon's tree was linked by the generator; a `+` command ran as root — the generator now reads nothing from the tree);
 every addon's tree was world-readable; the confined addon's rc.d script ran as root (B3); a manifest could declare
@@ -558,12 +588,12 @@ to confirm. The [audit log](#audit-log) says which rows were checked and what ca
 
 | | Here that would be | In the way today | To check |
 | --- | --- | --- | --- |
-| **S**poofing | An addon page passing itself off as the shell (a login form in a frame); an addon using another addon's token; an addon claiming a client address through its web ingress | `X-Frame-Options: SAMEORIGIN` keeps a foreign site out, but an addon **is** same-origin; each addon has its own user and its own token (0600); an ingress socket's directory opens to that addon's group alone, the claimed address is held to the manifest's ranges | The known residual risk: a same-origin addon frame can read the parent page (R1). That the socket's directory keeps its group and mode after every lighttpd and addon start |
+| **S**poofing | An addon page passing itself off as the shell (a login form in a frame), or as the root shell addon's sign-in sheet to learn root's password (B5f); an addon using another addon's token; an addon claiming a client address through its web ingress | `X-Frame-Options: SAMEORIGIN` keeps a foreign site out, but an addon **is** same-origin; each addon has its own user and its own token (0600); an ingress socket's directory opens to that addon's group alone, the claimed address is held to the manifest's ranges | The known residual risk: a same-origin addon frame can read the parent page (R1). That the socket's directory keeps its group and mode after every lighttpd and addon start |
 | **T**ampering | An addon writing into another addon's tree, into occulited's state, or into a unit file that gives it root | The confined user owns only its own tree; units come from the generator and the helper, never from the addon; the shared directories are `root:root` | Every path an addon can write that another component later reads or executes |
 | **R**epudiation | An addon acting through the local token, indistinguishable from the system | The addon's own token carries its name; occulited logs the token's name | Whether an addon's calls are traceable to the addon in the log |
-| **I**nformation disclosure | Reading the keys, the metadata or another addon's configuration from the file system or over the loopback | The trees are closed to other users; the local token reads names and rooms only; the keys are root's and the daemons' | A walk of `/usr/local` and `/etc/config` as an addon user after a change to the confinement |
+| **I**nformation disclosure | Reading the keys, the metadata or another addon's configuration from the file system or over the loopback; a timer of an addon with `runtime.read_addon_data` reading the addons it names (B5e) | The trees are closed to other users; the local token reads names and rooms only; the keys are root's and the daemons'; a foreign group only through the declaration, for confined addons, never a system group, and the Addons page says so | A walk of `/usr/local` and `/etc/config` as an addon user after a change to the confinement |
 | **D**enial of service | An addon filling the disk, the journal or the CPU | The storage hint and the journal's limits; nothing enforces a quota (R5) | Whether an addon can fill the userfs and stop the system from writing its own state |
-| **E**levation | An escape from the confinement to root; a command of the addon's user on root's `PATH` (`runtime.bin`) | The generated unit, the validator, the helper's allowlist, the addon user; `runtime.bin` root-owned, appended, interactive shells only, checked at login (B5d) | What an addon run as root means: it is root, by definition, and the Addons page is the only warning. That the hand-back never reaches `runtime.bin` (R12) |
+| **E**levation | An escape from the confinement to root; a command of the addon's user on root's `PATH` (`runtime.bin`); a timer's unit that runs something other than the addon's own program (B5e); the root shell addon's service taken over (B5f) | The generated unit, the validator, the helper's allowlist, the addon user; `runtime.bin` root-owned, appended, interactive shells only, checked at login (B5d); a timer's service rendered by the system, its timer text a closed list without `Unit=`; the shell addon holds no root itself, sshd checks root's password | What an addon run as root means: it is root, by definition, and the Addons page is the only warning. That the hand-back never reaches `runtime.bin` (R12) |
 
 ### B6 · occulited (and the addons) ↔ the eQ-3 interface processes
 
@@ -678,6 +708,7 @@ Known, accepted for now, and written down so that nobody has to rediscover them.
 | R10 | **An ingress addon vouches for its peers' addresses** (B1b, B5c): whatever runs as `addon-<id>` can claim any address inside the ranges its manifest declared — another of its own peers, say — though never the loopback or a LAN address | The addon is the end of the tunnel, so nothing else knows the peer's address; the socket's directory keeps every other addon out, and the addon runs confined | The tunnel in the kernel with the address on an interface, where the kernel vouches for the source |
 | R11 | **No second factor of the system's own**: a passkey is an alternative login, and the password alone still opens a session | A decision for a household system; an identity provider brings its own second factor | A second factor (TOTP, or passkeys required) as an option |
 | R12 | **An addon's command names reach an interactive root shell** (B5d, `runtime.bin`): a name only the addon has - `htop`, say - runs the root-owned file the addon's package installed; and an addon process that held a file in its bin directory open for writing before the walk keeps that descriptor | The files are the package's, as trusted as the install, which runs `update_script` as root; nothing its user makes later is taken over, the directory is appended (no system command is shadowed) and interactive shells only; the walk before a start runs with the unit's processes ended | The tools in a directory outside the addon's tree, copied there by root at the install |
+| R13 | **A root session in a browser tab** (B5f): with lite-addon-shell installed and switched on, root's password is typed into a page on the system's origin, which other addons' pages share - a page there cannot open or reach a shell session, but it can imitate the sign-in sheet; a compromised administrator's browser reads and types in an open terminal and learns the password at the next sign-in; a compromise of the addon's confined service is root from the user's next sign-in on | The addon is no root code: sshd stays the door (SSH off switches it off), it is off after every install, limited in time, for administrators' web sessions only, HTTPS only and refused through a tunnel addon by default; without it installed nothing changes | Addons on an origin of their own (R1), or a sign-in that does not ask for root's password in a page |
 
 Vulnerabilities in the components the image is built from (the Buildroot packages, the Go modules, the Java
 runtime, the kernel) are not a residual risk of their own: a daily [report](https://openccu-lite.github.io/openccu-lite/cve-en.html) lists the severe ones
@@ -687,6 +718,10 @@ archives are outside it (R4).
 ## Audit log
 
 The "to check" rows that were checked, and what became of them. One entry per slice of a review.
+
+**2026-12-01 — B5e, an addon's timers, and B5f, the root shell addon** (for lite-addon-sync and lite-addon-shell):
+written into the boundary from occulited's own timers for addons (`timers:addon`, `runtime.timers`,
+`runtime.read_addon_data`) and from the shell addon's own account of what an attacker gains. R13 added.
 
 **2026-11-08 — B5d, `runtime.bin`** (for lite-addon-tools): the first design prepended an
 addon-owned directory to `PATH` for every login shell - a confined addon's user could have put an `ls` there and been

@@ -246,6 +246,9 @@ jobs:
         # loses the daemon, its unit, its drop-in and its enable link; a VM loses what an earlier
         # build left; a smartd the step does not know stops the build
         run: sh scripts/testcases/lite-smartd-test.sh
+      - name: The packages addons rely on are in every lite product
+        # lite-addon-sync runs the system's rsync: every lite product config keeps BR2_PACKAGE_RSYNC=y
+        run: sh scripts/testcases/lite-product-packages-test.sh
       - name: The recovery grows the userfs
         # the static checks of fwinstall.sh and S90AutoUpdate; the loop-device part needs /dev/loop-control,
         # which this runner's container has not, so it runs on GitHub's runners and on a workstation only
