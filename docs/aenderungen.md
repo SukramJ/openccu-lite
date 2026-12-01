@@ -13,7 +13,7 @@ Was openccu-lite gegenüber OpenCCU ändert, entfernt oder hinzufügt.
 - Bluetooth-Stack auf dem Raspberry Pi; Wi-Fi- und Bluetooth-Stack im VM-Image
 - smartd (smartctl bleibt auf dem Raspberry Pi)
 - USV-, Lüfter- und Display-Daemons der Pi-Boards
-- Die Skripte, die ReGa brauchen (`updateDCVars.tcl`, `checkHmIPconsistency.tcl`, `checkHmIPdevices.sh`, `checkPortForwarding.sh`)
+- Die Scripts, die ReGa brauchen (`updateDCVars.tcl`, `checkHmIPconsistency.tcl`, `checkHmIPdevices.sh`, `checkPortForwarding.sh`)
 - `checkAddonUpdates.sh`, `checkFirmwareUpdate.sh`, `checkInternet`
 - libfirewall und `setfirewall.tcl`
 - Home-Assistant-WebUI-Proxy
@@ -48,7 +48,7 @@ Was openccu-lite gegenüber OpenCCU ändert, entfernt oder hinzufügt.
 - systemd statt BusyBox-init auf allen Produkten
 - Jeder Dienst eine eigene Unit; ausgefallene Dienste werden mit Backoff neu gestartet
 - Startreihenfolge als Abhängigkeitsgraph statt fester Nummern
-- Init-Skripte unter `/etc/init.d` nur noch als Kompatibilitätsschicht
+- Init-Scripts unter `/etc/init.d` nur noch als Kompatibilitätsschicht
 - Hardware-Watchdog über systemd
 - Dienste, Timer und Startablauf auf der Seite Dienste einsehbar und steuerbar
 - Addon-Daemons werden überwacht wie die Systemdienste
@@ -131,14 +131,14 @@ Was openccu-lite gegenüber OpenCCU ändert, entfernt oder hinzufügt.
 - Bereits installierte Addons behalten beim Update Root
 - Auch Root-Addons können die Systempartition nicht mehr beschreibbar einhängen; was sie ablegen, landet in beschreibbaren Verzeichnissen
 - Addons, die ReGa brauchen, und Addons mit Binärdateien für eine andere Architektur werden beim Wechsel deaktiviert und angezeigt
-- Skripte in `rc.d` von der CCU kommen als Addons mit; schlägt eines fehl, zeigt die Seite Zusatzsoftware „Von der CCU übernommen“ und bietet an, den rc.d-Eintrag zu entfernen
+- Scripts in `rc.d` von der CCU kommen als Addons mit; schlägt eines fehl, zeigt die Seite Zusatzsoftware „Von der CCU übernommen“ und bietet an, den rc.d-Eintrag zu entfernen
 - Addons beschreiben sich über ein Manifest (`openccu-lite.json`)
 - Addons können laut Manifest vor den Funkdiensten starten
 - Icons und Logos aus dem Manifest, im hellen und dunklen Design
 - Addon-Ports werden einzeln per Schalter in der Firewall geöffnet
 - Addons erhalten auf Wunsch einen eigenen API-Token mit begrenzten Scopes
 - Addons mit eigener Oberfläche öffnen innerhalb der Weboberfläche und lassen sich anheften
-- Die Seiten eines Addons sind auch mit einem API-Token erreichbar (für Apps und Skripte)
+- Die Seiten eines Addons sind auch mit einem API-Token erreichbar (für Apps und Scripts)
 - `tclrega.so` ist ein Shim, der nur die Sitzungsprüfung beantwortet
 - Von der WebUI bleiben die Dateien, die Addons auf einer CCU lesen, an den Pfaden der CCU: die Gerätebilder (`/www/config/img/devices/50` und `250`), `DEVDB.tcl`, die Übersetzungen `translate.lang*.js` und `stringtable_de.txt`; lighttpd liefert sie wie die CCU ohne Anmeldung und nur lesend aus
 - Nach einer Wiederherstellung zeigt die Seite Zusatzsoftware, welche Addons neu installiert werden müssen

@@ -129,7 +129,7 @@ Auf der Seite Sicherung prüft *Sicherung einspielen oder importieren* die hochg
   - klassisches RPC wie auf dem alten System (nie angehakt; siehe
     [Was sich beim ersten Start ändert](#was-sich-beim-ersten-start-ändert)).
 
-  *Was auf dem alten System zurückbleibt* nennt den Rest: Programme, Systemvariablen und Scripte der ReGa (Programme
+  *Was auf dem alten System zurückbleibt* nennt den Rest: Programme, Systemvariablen und Scripts der ReGa (Programme
   und Systemvariablen übernimmt das Addon [Logic](https://github.com/openccu-lite/lite-addon-logic) aus derselben `.sbk`), die
   Benutzer der alten WebUI, die Netzwerkeinstellungen außer dem Hostnamen, die Firewall außer klassischem RPC, das
   Web-Zertifikat, SSH-Schlüssel und das root-Passwort, Zeitzone, Zeitserver und Standort, die Protokollstufen, crontab
@@ -182,15 +182,15 @@ siehe [bekannte-probleme.md](bekannte-probleme.md#hmip-geräte-nach-einem-neusta
 - **Programme und Systemvariablen** kommen mit dem Addon [Logic](https://github.com/openccu-lite/lite-addon-logic) (im Addon-Katalog) mit: Es übernimmt sie
   aus der ReGa-Datenbank, die das System aufbewahrt (unten), oder aus einer `.sbk`, Alarmvariablen eingeschlossen,
   und zeigt vorher in einem Bericht, was es übernimmt. Ein Programm mit einem HM-Script kommt inaktiv: Logic führt
-  keine Scripte aus. Aufgaben, die ein Script brauchen, wandern zu Node-RED (RedMatic), Home Assistant, ioBroker oder
+  keine Scripts aus. Aufgaben, die ein Script brauchen, wandern zu Node-RED (RedMatic), Home Assistant, ioBroker oder
   was man sonst schon einsetzt; siehe [Externe Clients nach dem Wechsel](#externe-clients-nach-dem-wechsel).
-- **Nicht übernommen:** HM-Scripte, Favoriten, Diagramme.
+- **Nicht übernommen:** HM-Scripts, Favoriten, Diagramme.
 - **Addons:** die im [Katalog](https://github.com/openccu-lite/occulited/blob/master/docs/catalog-format.md)
   funktionieren. Addons, die die ReGa brauchen (CUxD, die XML-API, …), werden deaktiviert und als *deaktiviert,
   inkompatibel* geführt. Addons mit Binaries für eine andere Architektur stehen als *deaktiviert, braucht ein Update*
   da; *Installieren* / *Aktualisieren* im Katalog holt den passenden Build
   ([addons.md](addons.md#architecture-and-addon-binaries)). Deinstalliert wird nichts.
-- **Scripte in `/usr/local/etc/config/rc.d/`** kommen als Addons mit und werden gestartet, auch eigene. Die für die
+- **Scripts in `/usr/local/etc/config/rc.d/`** kommen als Addons mit und werden gestartet, auch eigene. Die für die
   CCU3 geschriebenen schlagen hier meist fehl; die Seite Zusatzsoftware zeigt dann *Von der CCU übernommen* mit der
   letzten Log-Zeile des Scripts und bietet *rc.d-Eintrag entfernen* an.
 - **Der NEO Server von mediola** läuft ohne die ReGa nicht und wird abgeschaltet.

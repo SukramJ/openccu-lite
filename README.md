@@ -19,7 +19,7 @@ Sie bringt den Funk-Stack von [OpenCCU-Base](https://github.com/OpenCCU/OpenCCU-
 dazu: womit die Geräte angelernt und verwaltet werden, Programme und Systemvariablen, Anbindungen und Werkzeuge.
 Home Assistant, ioBroker, Node-RED und andere Software lassen sich an die Zentrale anbinden.
 
-Die ReGaHSS und mit ihr die alte CCU-WebUI und die Homematic-Scripte gibt es in openccu-lite nicht. **Programme
+Die ReGaHSS und mit ihr die alte CCU-WebUI und die Homematic-Scripts gibt es in openccu-lite nicht. **Programme
 (*Wenn … Dann … Sonst*) und Systemvariablen bringt das Addon [Logic](https://github.com/openccu-lite/lite-addon-logic)**, das
 sie auch aus einer CCU übernimmt; es ist derzeit noch in Beta. Systeminterna wie das Init-System, das Logging oder die
 Funkmodulerkennung wurden von Grund auf neu gestaltet.
@@ -143,7 +143,7 @@ Kopie und Funkmodul.
   die `openccu-lite-<produkt>-<version>.zip` hochladen, auf einer originalen CCU3 die `-ccu3.tgz`.
 - **Kommt mit:** Anlernungen, Schlüssel, Addons, Namen, Räume und Gewerke. Programme und Systemvariablen übernimmt das
   Addon [Logic](https://github.com/openccu-lite/lite-addon-logic).
-- **Entfällt:** Homematic-Scripte und Addons, die die ReGa brauchen, etwa CUxD.
+- **Entfällt:** Homematic-Scripts und Addons, die die ReGa brauchen, etwa CUxD.
 - **Vorher sichern:** unbedingt ein Backup, für den schnellen Weg zurück zusätzlich ein Snapshot der VM oder eine Kopie
   der SD-Karte ([wie](docs/switching.de.md#zuerst-eine-kopie-des-ganzen-systems)).
 - **Neue Hardware:** neu installieren und das Backup des alten Systems importieren.

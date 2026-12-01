@@ -34,7 +34,7 @@ Benutzername und Passwort (mindestens acht Zeichen).
 <picture><source media="(prefers-color-scheme: dark)" srcset="02-willkommen-dunkel.png"><img alt="Willkommen" src="02-willkommen.png"></picture>
 
 Direkt danach erklärt die Willkommensseite, was openccu-lite ist (ein eigenständiges Projekt auf Basis von OpenCCU, ohne
-ReGaHSS, ohne WebUI-Programme und Homematic-Scripte) und wohin Fragen und Fehlerberichte gehören. Dann fragt sie vier
+ReGaHSS, ohne WebUI-Programme und Homematic-Scripts) und wohin Fragen und Fehlerberichte gehören. Dann fragt sie vier
 Dinge, die sich später jederzeit auf ihrer eigenen Seite ändern lassen:
 
 1. **Der Name des Systems.** Ein neues System heißt `openccu-lite` und das Ende seiner MAC-Adresse. Jetzt ist eine

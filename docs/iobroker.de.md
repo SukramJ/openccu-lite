@@ -11,7 +11,7 @@ bleibt bei einer hm-rpc-Instanz je Schnittstelle, wie gewohnt. Den Wechsel der C
 CCU bis zur hm-rpc-Instanz für Logic, zeigt [Umstieg Schritt für Schritt](umstieg.md#iobroker).
 
 Kurz gesagt: **Jede bestehende hm-rpc-Instanz wird auf den Dämon *openccu-lite* umgestellt und mit dem System
-gekoppelt. Ihre Objekte behalten ihre IDs und damit History-Einstellungen, Aliase, Scripte und Visualisierungen.**
+gekoppelt. Ihre Objekte behalten ihre IDs und damit History-Einstellungen, Aliase, Scripts und Visualisierungen.**
 hm-rega und CUxD fallen weg; die Systemvariablen und Programme kommen über eine weitere hm-rpc-Instanz aus dem Addon
 Logic.
 
@@ -75,7 +75,7 @@ Gleich nach dem Wechsel:
 
 Das für jede hm-rpc-Instanz einer Schnittstelle tun, die das System betreibt (BidCos-RF, HmIP-RF, BidCos-Wired,
 VirtualDevices). **Die bestehende Instanz umstellen, keine neue anlegen:** Eine neue Instanznummer bedeutet neue
-Objekt-IDs (`hm-rpc.5.…` statt `hm-rpc.1.…`), und History-Einstellungen, Aliase und Scripte zeigten weiter auf die
+Objekt-IDs (`hm-rpc.5.…` statt `hm-rpc.1.…`), und History-Einstellungen, Aliase und Scripts zeigten weiter auf die
 alten.
 
 1. **Prüfen, dass das System Kopplungen erlaubt:** auf dem System unter *System → Fernzugriff* die Einstellung
@@ -116,7 +116,7 @@ und einem Raum an ihren Objekten):
 
 - jede Objekt-ID mit Typ, Rolle und Datentyp: Geräte, Kanäle und Datenpunkte entstehen genauso wie mit einer CCU;
 - die Custom-Einstellungen an den Zuständen (History, InfluxDB, SQL und ähnliche), die Aufzeichnung läuft also weiter;
-- Aliase und Scripte, die die IDs verwenden, und Visualisierungen;
+- Aliase und Scripts, die die IDs verwenden, und Visualisierungen;
 - die Werte: Die Instanz schreibt beim Verbinden die Werte, die das System hält, in die Zustände.
 
 **Was sich ändert:**
@@ -156,7 +156,7 @@ Wird eine Instanz gelöscht, bleiben die Aufzählungen, die sie angelegt hat, le
 ## Schritt 3: hm-rega und CUxD entfernen
 
 - **hm-rega:** seine Instanz löschen (*Instanzen*, das Papierkorb-Symbol). Seine Objekte gehen mit: die
-  Systemvariablen und Programme unter `hm-rega.<n>`. Scripte, die sie lesen oder setzen, vorher auf die Objekte der
+  Systemvariablen und Programme unter `hm-rega.<n>`. Scripts, die sie lesen oder setzen, vorher auf die Objekte der
   Logic-Instanz (unten) umstellen.
 - **CUxD:** seine hm-rpc-Instanz löschen.
 
@@ -176,13 +176,13 @@ Logic und löst ihre Programme aus, eine Änderung in Logic kommt sofort im ioBr
 | Räume und Gewerke | die Namensoption von hm-rpc; gepflegt auf dem System |
 | Systemvariablen | Logic auf dem System; im ioBroker die hm-rpc-Instanz für *Logic* (`hm-rpc.<n>.var-<name>.1.VALUE`) |
 | Programme | Logic auf dem System; im ioBroker die hm-rpc-Instanz für *Logic* (`hm-rpc.<n>.prg-<name>.1`) |
-| ReGa-Scripte (HM-Script) | ioBroker-Scripte (JavaScript- oder Blockly-Adapter) oder Node-RED (auf dem System als [RedMatic](https://github.com/rdmtc/RedMatic) oder im ioBroker); Logic übernimmt ein Programm mit Script als inaktives Programm |
+| ReGa-Scripts (HM-Script) | ioBroker-Scripts (JavaScript- oder Blockly-Adapter) oder Node-RED (auf dem System als [RedMatic](https://github.com/rdmtc/RedMatic) oder im ioBroker); Logic übernimmt ein Programm mit Script als inaktives Programm |
 | Favoriten | werden nicht übernommen; die eigenen Ansichten der Visualisierung |
 | CUxD-Geräte | kein Ersatz auf openccu-lite; ihre Aufgabe übernehmen eigene ioBroker-Adapter |
 | die Servicemeldungen der CCU (UNREACH, LOWBAT, CONFIG_PENDING) | die Datenpunkte auf Kanal 0 jedes Geräts, wie bisher |
 
 [porting-from-rega.md](porting-from-rega.md) (englisch) ordnet den Aufrufen der ReGa ihren Ersatz auf openccu-lite zu,
-für Scripte, die direkt mit der CCU sprachen.
+für Scripts, die direkt mit der CCU sprachen.
 
 ## Ein neuer ioBroker oder eine weitere Schnittstelle
 

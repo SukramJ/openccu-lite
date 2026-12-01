@@ -40,6 +40,12 @@ jobs:
         run: |
           sh scripts/testcases/lite-id-guard-test.sh
           sh scripts/lite-id-guard.sh
+      - name: German says Script and Scripts (the spelling guard)
+        # the maintainer's spelling rule for every German text, compounds included (as occulited's
+        # wording-check.py); the guard's own test first
+        run: |
+          sh scripts/testcases/lite-script-spelling-test.sh
+          sh scripts/lite-script-spelling.sh
       - name: Upstream's shellcheck rules on the delta
         # the shell scripts of the lite overlays, board/lite and scripts/ with the options OpenCCU's
         # own CI passes to shellcheck; warnings and errors fail, style notes are printed

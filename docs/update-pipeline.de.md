@@ -2,7 +2,7 @@
 
 *Deutsch — die englische Fassung ist [update-pipeline.md](update-pipeline.md).*
 
-openccu-lite lässt sich ohne Klick in der Weboberfläche und ohne Konsole aktualisieren: Ein Skript, ein
+openccu-lite lässt sich ohne Klick in der Weboberfläche und ohne Konsole aktualisieren: Ein Script, ein
 Ansible-Playbook oder ein CI-Job ruft mit einem API-Token die HTTP-API des Systems auf. Zusammen mit einem Bot wie
 [Renovate](https://docs.renovatebot.com/) ergibt das den im Homelab üblichen Ablauf: Die Version steht in einem
 Git-Repository, der Bot öffnet einen Pull Request, sobald ein neues Release erscheint, und dessen Merge spielt das
@@ -15,7 +15,7 @@ behält (Einstellungen, Anlernungen, Addons, Sicherungen).
 - [Das Token](#das-token)
 - [Die Schritte](#die-schritte)
 - [Ältere Versionen und Update-Kanäle](#ältere-versionen-und-update-kanäle)
-- [Beispiel: ein Shell-Skript](#beispiel-ein-shell-skript)
+- [Beispiel: ein Shell-Script](#beispiel-ein-shell-script)
 - [Beispiel: ein Ansible-Playbook](#beispiel-ein-ansible-playbook)
 - [Beispiel: Renovate](#beispiel-renovate)
 
@@ -88,7 +88,7 @@ Kanal (**stable**: nur Releases, die Voreinstellung; **beta**: auch Beta- und Re
 alles) zählt für `"latest"` und für die Seite *Updates*; er wird dort eingestellt oder mit
 `PUT /system-update/settings {"channel": "beta"}` (`power`).
 
-## Beispiel: ein Shell-Skript
+## Beispiel: ein Shell-Script
 
 `openccu-lite-update.sh 2.0.0` aktualisiert ein System mit `curl` und `jq` und bricht beim ersten Fehler ab; aufrufen
 aus einem CI-Job oder einem Timer.
@@ -358,6 +358,6 @@ Renovate hält `openccu_lite_version` aktuell. Der Kommentar über der Variable 
 
 - **Ältere Renovate-Versionen** nennen das Dateimuster `fileMatch` (ein einfacher Regex-String) statt
   `managerFilePatterns`.
-- Nach dem Merge des Pull Requests führt die Pipeline das Playbook (oder das Skript) mit der neuen Version aus.
+- Nach dem Merge des Pull Requests führt die Pipeline das Playbook (oder das Script) mit der neuen Version aus.
 
 Die Renovate-Konfiguration ist ein Beispiel: Regex und JSON sind geprüft, ein Lauf von Renovate damit nicht.

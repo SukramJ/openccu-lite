@@ -35,6 +35,10 @@ jobs:
         run: |
           sh scripts/testcases/lite-id-guard-test.sh
           sh scripts/lite-id-guard.sh
+      - name: German says Script and Scripts (the spelling guard)
+        run: |
+          sh scripts/testcases/lite-script-spelling-test.sh
+          sh scripts/lite-script-spelling.sh
       - name: Upstream's shellcheck rules on the delta
         run: sh scripts/lite-shellcheck.sh
       - name: The upstream paths the fork removed stay removed
