@@ -209,7 +209,8 @@ Before a restore or an import the Backup page also judges the backup's HmIP secu
   to; backups carry it.
 - **The diagram data is removed once, at the first start:** the USB stick's `measurement/` and
   `/usr/local/etc/config/measurement`. openccu-lite has no diagrams (no page to set them up or show them). The journal
-  line `diagram data: … removed` names each path with its size; other files on the stick stay.
+  line `diagram data: … removed` names each path with its size; other files on the stick stay. Mounting a stick does not
+  create `measurement/` again.
 - **Other CCU remnants are removed once, at the first start:** the configuration directories of addons that are no
   longer installed (`/usr/local/etc/config/addons/<id>`, e.g. CloudMatic's `mh`), the ReGa's crash dump
   `homematic.regadom.err` and an empty `eQ-3-Backup`. Each is logged with its path and size (`ccu remnants: removed`).

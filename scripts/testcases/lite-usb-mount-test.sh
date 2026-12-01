@@ -228,5 +228,72 @@ execs=$(grep -E '^Exec(Start|StartPost|Stop)=' "$UNIT" | tr '\n' '|')
 # the image: no usbmount.rules
 grep -q 'rm -f "${TARGET_DIR}/lib/udev/rules.d/usbmount.rules"' "$POST" && ok "post-build removes usbmount.rules" || bad "post-build"
 
+# B-320: the lite usbmount hook 02_setup_measurement - the stick activated at every mount (the
+# markers, the /media/usb0 link), its measurement/ and the /tmp copy only with hmipserver.diagrams on
+HOOK="$L/etc/usbmount/mount.d/02_setup_measurement"
+[ -x "$HOOK" ] && ok "02_setup_measurement: lite's, executable" || bad "02_setup_measurement: missing or not executable in overlay/lite"
+mkdir -p "$T/hbin"
+if ! command -v jq >/dev/null 2>&1; then
+  # no jq on this host: the same question through python3's json
+  cat > "$T/hbin/jq" <<'EOS'
+#!/bin/sh
+[ "$1" = -e ] && [ "$2" = '.hmipserver.diagrams == true' ] || exit 2
+exec python3 -c 'import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception: sys.exit(2)
+h=d.get("hmipserver") if isinstance(d,dict) else None
+sys.exit(0 if isinstance(h,dict) and h.get("diagrams") is True else 1)' "$3"
+EOS
+  chmod +x "$T/hbin/jq"
+fi
+printf '#!/bin/sh\nexit 0\n' > "$T/hbin/mountpoint"; chmod +x "$T/hbin/mountpoint"
+# hook <case> <occulited.json content or "-" for none>: a fresh root, the hook run once
+hook() {
+  R="$T/h-$1"; rm -rf "$R"; mkdir -p "$R/stick" "$R/media" "$R/status" "$R/sdcard" "$R/tmp"
+  [ "$2" = - ] || printf '%s\n' "$2" > "$R/occulited.json"
+  PATH="$T/hbin:$PATH" UM_MOUNTPOINT="$R/stick" LITE_OCCULITED_JSON="$R/occulited.json" \
+    LITE_MEDIA_USB0="$R/media/usb0" LITE_STATUS_DIR="$R/status" LITE_SDCARD="$R/sdcard" \
+    LITE_TMP_MEASUREMENT="$R/tmp/measurement" LITE_MOUNTPOINT="$T/hbin/mountpoint" sh "$HOOK" > "$R/out" 2>&1
+}
+activated() { [ -f "$R/status/USBinitialised" ] && [ -f "$R/status/SDinitialised" ] && [ "$(readlink "$R/media/usb0")" = "$R/stick" ]; }
+for c in 'none|-' 'off|{"hmipserver":{"diagrams":false}}' 'missing-key|{"hmipserver":{}}' 'garbage|{"hmipserver":' 'string|{"hmipserver":{"diagrams":"true"}}' 'elsewhere|{"names":{"diagrams":true}}'; do
+  hook "${c%%|*}" "${c#*|}"
+  activated && ok "diagrams ${c%%|*}: the stick activated" || bad "diagrams ${c%%|*}: not activated ($(cat "$R/out"))"
+  [ ! -e "$R/stick/measurement" ] && [ ! -e "$R/tmp/measurement" ] && ok "diagrams ${c%%|*}: no measurement/, no /tmp copy" || bad "diagrams ${c%%|*}: measurement made"
+done
+# off: a migrated system's /usr/local/sdcard/measurement is not moved either
+hook off-sdcard-prep '{"hmipserver":{"diagrams":false}}'; mkdir -p "$R/sdcard/measurement"; rm -rf "$R/status"/* "$R/media/usb0"
+PATH="$T/hbin:$PATH" UM_MOUNTPOINT="$R/stick" LITE_OCCULITED_JSON="$R/occulited.json" LITE_MEDIA_USB0="$R/media/usb0" \
+  LITE_STATUS_DIR="$R/status" LITE_SDCARD="$R/sdcard" LITE_TMP_MEASUREMENT="$R/tmp/measurement" LITE_MOUNTPOINT="$T/hbin/mountpoint" sh "$HOOK" >/dev/null 2>&1
+[ -d "$R/sdcard/measurement" ] && [ ! -e "$R/sdcard/measurement_bak" ] && [ ! -e "$R/stick/measurement" ] && activated \
+  && ok "diagrams off: the userfs's measurement/ stays where it is" || bad "diagrams off: the userfs's measurement/ was moved"
+# on: upstream's behaviour - made on the stick, copied to /tmp, activated
+hook on '{"hmipserver": {"diagrams": true}, "other": 1}'
+[ -d "$R/stick/measurement" ] && [ -d "$R/tmp/measurement" ] && activated && ok "diagrams on: measurement/ made, copied, activated" || bad "diagrams on: $(cat "$R/out")"
+# on, with the userfs's measurement/: moved to the stick (a backup kept), copied
+R="$T/h-on-sdcard"; rm -rf "$R"; mkdir -p "$R/stick" "$R/media" "$R/status" "$R/sdcard/measurement" "$R/tmp"; echo rrd > "$R/sdcard/measurement/x.rrd"
+printf '{"hmipserver":{"diagrams":true}}\n' > "$R/occulited.json"
+PATH="$T/hbin:$PATH" UM_MOUNTPOINT="$R/stick" LITE_OCCULITED_JSON="$R/occulited.json" LITE_MEDIA_USB0="$R/media/usb0" \
+  LITE_STATUS_DIR="$R/status" LITE_SDCARD="$R/sdcard" LITE_TMP_MEASUREMENT="$R/tmp/measurement" LITE_MOUNTPOINT="$T/hbin/mountpoint" sh "$HOOK" >/dev/null 2>&1
+[ -f "$R/stick/measurement/x.rrd" ] && [ -f "$R/tmp/measurement/x.rrd" ] && [ -d "$R/sdcard/measurement_bak" ] && activated \
+  && ok "diagrams on: the userfs's measurement/ moved to the stick and copied" || bad "diagrams on: the userfs's measurement/ not moved"
+# on, measurement/ already there: kept, copied
+R="$T/h-on-there"; rm -rf "$R"; mkdir -p "$R/stick/measurement" "$R/media" "$R/status" "$R/sdcard" "$R/tmp"; echo old > "$R/stick/measurement/y.rrd"
+printf '{"hmipserver":{"diagrams":true}}\n' > "$R/occulited.json"
+PATH="$T/hbin:$PATH" UM_MOUNTPOINT="$R/stick" LITE_OCCULITED_JSON="$R/occulited.json" LITE_MEDIA_USB0="$R/media/usb0" \
+  LITE_STATUS_DIR="$R/status" LITE_SDCARD="$R/sdcard" LITE_TMP_MEASUREMENT="$R/tmp/measurement" LITE_MOUNTPOINT="$T/hbin/mountpoint" sh "$HOOK" >/dev/null 2>&1
+[ -f "$R/tmp/measurement/y.rrd" ] && activated && ok "diagrams on: an existing measurement/ copied" || bad "diagrams on: existing measurement/"
+# a second stick (the link is there): nothing at all, whatever the setting
+hook second '{"hmipserver":{"diagrams":true}}'; rm -rf "$R/stick/measurement" "$R/tmp/measurement" "$R/status"/*; ln -sfn /elsewhere "$R/media/usb0"
+PATH="$T/hbin:$PATH" UM_MOUNTPOINT="$R/stick" LITE_OCCULITED_JSON="$R/occulited.json" LITE_MEDIA_USB0="$R/media/usb0" \
+  LITE_STATUS_DIR="$R/status" LITE_SDCARD="$R/sdcard" LITE_TMP_MEASUREMENT="$R/tmp/measurement" LITE_MOUNTPOINT="$T/hbin/mountpoint" sh "$HOOK" >/dev/null 2>&1
+[ "$(readlink "$R/media/usb0")" = /elsewhere ] && [ ! -e "$R/stick/measurement" ] && [ ! -e "$R/status/USBinitialised" ] \
+  && ok "a second stick: left alone" || bad "a second stick: touched"
+# upstream's twin stays: the unmount removes the markers and the link
+[ ! -e "$L/etc/usbmount/umount.d/02_disable_measurement" ] && ok "umount.d/02_disable_measurement: upstream's" || bad "a lite 02_disable_measurement appeared"
+# jq is in every lite product (the base Buildroot.config; no product turns it off)
+grep -qx 'BR2_PACKAGE_JQ=y' "$HERE/buildroot-external/Buildroot.config" && ! grep -q '^# BR2_PACKAGE_JQ is not set' "$HERE"/buildroot-external/configs/*.config \
+  && ok "jq in the image" || bad "jq is not in every product"
+
 [ $fails = 0 ] && echo "all passed" || echo "$fails failed"
 [ $fails = 0 ]

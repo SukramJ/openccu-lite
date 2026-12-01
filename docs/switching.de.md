@@ -222,7 +222,7 @@ siehe [bekannte-probleme.md](bekannte-probleme.md#hmip-geräte-nach-einem-neusta
 - **Die Diagrammdaten werden einmalig beim ersten Start entfernt:** `measurement/` auf dem USB-Stick und
   `/usr/local/etc/config/measurement`. openccu-lite hat keine Diagramme (keine Seite, um sie einzurichten oder
   anzuzeigen). Die Journal-Zeile `diagram data: … removed` nennt jeden Pfad mit seiner Größe; andere Dateien auf dem
-  Stick bleiben.
+  Stick bleiben. Das Einstecken eines Sticks legt `measurement/` nicht wieder an.
 - **Weitere CCU-Altlasten werden einmalig beim ersten Start entfernt:** die Konfigurationsverzeichnisse nicht mehr
   installierter Addons (`/usr/local/etc/config/addons/<id>`, z. B. `mh` von CloudMatic), der Absturz-Dump der ReGa
   `homematic.regadom.err` und ein leeres `eQ-3-Backup`. Jedes wird mit Pfad und Größe protokolliert

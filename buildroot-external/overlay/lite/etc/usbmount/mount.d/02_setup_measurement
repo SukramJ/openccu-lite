@@ -1,0 +1,81 @@
+#!/bin/sh
+# openccu-lite (B-320): upstream's usbmount hook (overlay/base/etc/usbmount/mount.d/02_setup_measurement)
+# does two things when a stick is mounted and /media/usb0 is not linked yet: it activates the stick -
+# /var/status/USBinitialised (SDinitialised for the CCU2) and the link /media/usb0 to its mount point -
+# and it prepares hmipserver's diagram data - <stick>/measurement made (or moved there from
+# /usr/local/sdcard/measurement) and copied to /tmp/measurement. Upstream activates the stick only when
+# the measurement directory is there or was made, so every mount made the directory again.
+#
+# openccu-lite records diagram data only when hmipserver.diagrams is on in occulited.json (occulited
+# carries the data between hmipserver and the stick at its start and stop, and with the setting off
+# removes a migrated system's once). So the activation always happens here, and the diagram part only
+# with the setting on, as upstream has it. Read with jq; a missing or unreadable file, or no jq, is off,
+# occulited's default. Its twin umount.d/02_disable_measurement is upstream's, unchanged.
+
+# set umask correctly.
+umask 0002
+
+OCCULITED_JSON=${LITE_OCCULITED_JSON:-/usr/local/etc/occulite/occulited.json}
+MEDIA_USB0=${LITE_MEDIA_USB0:-/media/usb0}
+STATUS_DIR=${LITE_STATUS_DIR:-/var/status}
+SDCARD=${LITE_SDCARD:-/usr/local/sdcard}
+TMP_MEASUREMENT=${LITE_TMP_MEASUREMENT:-/tmp/measurement}
+MOUNTPOINT_CMD=${LITE_MOUNTPOINT:-/bin/mountpoint}
+
+# diagrams_on: hmipserver.diagrams is true in occulited.json
+diagrams_on() {
+  [ -r "${OCCULITED_JSON}" ] || return 1
+  jq -e '.hmipserver.diagrams == true' "${OCCULITED_JSON}" >/dev/null 2>&1
+}
+
+if "${MOUNTPOINT_CMD}" -q "${UM_MOUNTPOINT}"; then
+  if [ ! -L "${MEDIA_USB0}" ]; then
+    RET=1
+    if diagrams_on; then
+      RET=0
+      if [ -d "${UM_MOUNTPOINT}/measurement" ]; then
+        echo "measurement directory already exists"
+        RET=1
+      else
+        echo "measurement directory not exists"
+        # check if /usr/local/sdcard/measurement exists
+        # and if so, move it to the usb stick
+        if [ -d "${SDCARD}/measurement" ]; then
+          if cp -a "${SDCARD}/measurement" "${UM_MOUNTPOINT}/"; then
+            mv "${SDCARD}/measurement" "${SDCARD}/measurement_bak"
+            RET=1
+          fi
+        else
+          if ! mkdir "${UM_MOUNTPOINT}/measurement"; then
+            echo "error creating measurement directory"
+          else
+            echo "measurement directory created successfully"
+            RET=1
+          fi
+        fi
+      fi
+
+      # copy all diagram data from the usb stick to the
+      # /tmp/measurement path where HMIPServer will store its data
+      rm -rf "${TMP_MEASUREMENT}"
+      cp -a "${UM_MOUNTPOINT}/measurement" "${TMP_MEASUREMENT}"
+    fi
+
+    if [ ${RET} -eq 1 ]; then
+
+      # make sure /var/status exists with correct permissions
+      if [ ! -d "${STATUS_DIR}" ]; then
+        mkdir -p "${STATUS_DIR}"
+        chown root:status "${STATUS_DIR}"
+        chmod 2775 "${STATUS_DIR}"
+      fi
+
+      touch "${STATUS_DIR}/USBinitialised"
+      # CCU2 compatibility
+      touch "${STATUS_DIR}/SDinitialised"
+
+      # link /media/usb0 to the active usb mountpoint
+      ln -sfn "${UM_MOUNTPOINT}" "${MEDIA_USB0}"
+    fi
+  fi
+fi
