@@ -97,6 +97,8 @@ Diese Addons lassen sich nicht auf einer CCU3 oder auf OpenCCU installieren.
 
 - [lite-addon-forwarder](https://github.com/openccu-lite/lite-addon-forwarder) - Events und Systemdaten an InfluxDB,
   Prometheus, Elasticsearch, SQL-Datenbanken, Syslog, Loki, Webhooks u. a. weiterleiten
+- [lite-addon-homebrew](https://github.com/openccu-lite/lite-addon-homebrew) - Homebrew-Geräte (`HB-*`, AskSin++):
+  Gerätebeschreibungen, Bilder und Gerätedatenbank aus OpenCCU-Base, ersetzt JP-HB-Devices
 - [lite-addon-nut](https://github.com/openccu-lite/lite-addon-nut) - NUT-Client: fährt das System bei Stromausfall
   rechtzeitig herunter, wenn die USV es meldet
 - [lite-addon-shell](https://github.com/openccu-lite/lite-addon-shell) - Root-Shell und Dateien des Systems im Browser,
