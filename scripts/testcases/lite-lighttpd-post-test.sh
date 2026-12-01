@@ -7,7 +7,8 @@
 # body (RFC 9112 section 6.3: a request without either has a body of length zero).
 #
 # The static part (always): every lite product (BR2_PACKAGE_OCCULITED=y) names board/lite/patches in
-# BR2_GLOBAL_PATCH_DIR, upstream's products do not, and the patch directory holds only patches.
+# BR2_GLOBAL_PATCH_DIR, upstream's products do not, and the patch directory holds only patches; the recovery
+# system's nested build names it too (B-345).
 # The build part (docker and the network; SKIP_BUILD=1 leaves it out): lighttpd of the version the
 # buildroot release pins (LIGHTTPD_VERSION, LIGHTTPD_SHA256), built in an Alpine container with
 # mod_proxy in front of a small backend - first as released (the bodiless POST is 411, so the check
@@ -51,6 +52,15 @@ for cfg in "$EXT"/configs/*.config; do
   fi
 done
 [ "$lite" -ge 6 ] && ok "$lite lite products checked" || bad "only $lite lite products found"
+# the recovery system is a nested build with a configuration of its own (B-345): its lighttpd takes the
+# lite patches as well, after upstream's patches/ as on the Pis (the outer build exports the path)
+RCFG="$EXT/package/recovery-system/external/Buildroot.config"
+rdirs=$(sed -n 's/^BR2_GLOBAL_PATCH_DIR="\(.*\)"$/\1/p' "$RCFG")
+[ "$rdirs" = '$(BR2_EXTERNAL_EQ3_PATH)/patches $(BR2_EXTERNAL_EQ3_PATH)/board/lite/patches' ] &&
+  ok "the recovery system: upstream's patches and the lite patches" ||
+  bad "the recovery system's BR2_GLOBAL_PATCH_DIR is '$rdirs', not patches/ and board/lite/patches"
+grep -q '^BR2_GLOBAL_PATCH_DIR=' "$EXT"/package/recovery-system/external/configs/*.config &&
+  bad "a recovery fragment overrides BR2_GLOBAL_PATCH_DIR" || ok "no recovery fragment overrides BR2_GLOBAL_PATCH_DIR"
 
 # ---- B-254: the slow-client and request-size limits the lite post-build sets on lighttpd.conf.
 # Apply the same sed edits to the shipped upstream lighttpd.conf and check the result, so a rebase
