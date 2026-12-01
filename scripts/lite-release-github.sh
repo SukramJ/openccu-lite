@@ -9,7 +9,8 @@
 # run by lite-release.yml on the tag, checks that the round in $TREE is the tagged commit and version,
 # and then:
 #   - checks that GitHub's main contains the commit (the lite -> main push is the guard script's,
-#     never this job's: the token cannot push);
+#     never this job's: the token cannot push); a patch release X.Y.Z from a hotfix branch may be
+#     contained in GitHub's hotfix-X.Y instead (the guard's --hotfix push);
 #   - takes per product the update zip, the .ova (x86_64-ova) or the in-place -ccu3.tgz
 #     (aarch64-rpi3), the image's SBOM, each with its .sha256; never the raw .img (over GitHub's
 #     2 GiB per asset, and inside the zip);
@@ -25,7 +26,7 @@
 # curl, python3, sha256sum. --dry-run does every local check and the read-only GitHub checks, and
 # writes nothing to GitHub.
 #
-# Environment (defaults for the build host): TREE (/ssd/build/openccu-lite-3899), PRODUCTS
+# Environment (defaults for the build host): TREE (see below; TREE_ROOT /ssd/build), PRODUCTS
 # ("aarch64-rpi3 aarch64-rpi4 x86_64-ova"), GH_REPO (openccu-lite/openccu-lite), GH_API
 # (https://api.github.com), GH_UPLOADS (https://uploads.github.com), STAGE (a new temporary
 # directory, removed on exit; a STAGE given is kept).
@@ -36,7 +37,18 @@ if [ "${1:-}" = --dry-run ]; then dry=1; shift; fi
 [ $# -eq 2 ] || { echo "usage: $0 [--dry-run] <version> <commit>" >&2; exit 2; }
 V="$1"
 SHA="$2"
-TREE="${TREE:-/ssd/build/openccu-lite-3899}"
+# the build tree: TREE when given; else a patch release X.Y.Z (no prerelease part) whose commit is the
+# head of the hotfix line's own tree TREE_ROOT/openccu-lite-hotfix-X.Y (a checkout of hotfix-X.Y,
+# kept until the next minor release) is released from that tree; everything else from the main
+# line's warm tree TREE_ROOT/openccu-lite-3899
+TREE_ROOT="${TREE_ROOT:-/ssd/build}"
+if [ -z "${TREE:-}" ]; then
+  TREE="$TREE_ROOT/openccu-lite-3899"
+  if [[ "$V" =~ ^([0-9]+\.[0-9]+)\.[0-9]+$ ]]; then
+    ht="$TREE_ROOT/openccu-lite-hotfix-${BASH_REMATCH[1]}"
+    if [ -d "$ht/.git" ] && [ "$(git -C "$ht" rev-parse HEAD 2>/dev/null)" = "$SHA" ]; then TREE="$ht"; fi
+  fi
+fi
 PRODUCTS="${PRODUCTS:-aarch64-rpi3 aarch64-rpi4 x86_64-ova}"
 GH_REPO="${GH_REPO:-openccu-lite/openccu-lite}"
 GH_API="${GH_API:-https://api.github.com}"
@@ -72,6 +84,7 @@ PIN=$(git show "$SHA:buildroot-external/package/occulited/occulited.mk" | sed -n
 # names the occulited of this image and is checked on GitHub below
 OVER="$PIN"
 say "release $TAG from $SHA (base $BASE, occulited $PIN, prerelease $PRE), products: $PRODUCTS"
+say "build tree: $TREE"
 
 # ---- the round in the warm tree is this commit and this version --------------------------------
 [ -d "$TREE/.git" ] || fail "$TREE is not the build tree"
@@ -181,10 +194,22 @@ print("lite-release-github: GitHub " + sys.argv[1] + " " + sys.argv[2] + ": " + 
 }
 [ -n "${GH_TOKEN:-}" ] || { [ "$dry" = 1 ] && { say "dry run without GH_TOKEN: GitHub not asked"; exit 0; }; fail "GH_TOKEN is not set"; }
 
-cmp=$(api GET "/repos/$GH_REPO/compare/$SHA...main") || fail "GitHub does not know $SHA: push lite to main with the guard script first"
-python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d["status"] in ("identical","ahead") and d["behind_by"]==0 else 1)' <<< "$cmp" \
-  || fail "GitHub's main does not contain $SHA"
-say "GitHub's main contains $SHA"
+contains() { # branch: GitHub's branch contains $SHA
+  local cmp
+  cmp=$(api GET "/repos/$GH_REPO/compare/$SHA...$1" 2>/dev/null) || return 1
+  python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d["status"] in ("identical","ahead") and d["behind_by"]==0 else 1)' <<< "$cmp"
+}
+# a patch release X.Y.Z (no prerelease part) may come from the hotfix branch hotfix-X.Y instead of
+# main: the guard script's --hotfix push puts it there and never touches main
+HOTFIX=""
+[[ "$V" =~ ^([0-9]+\.[0-9]+)\.[0-9]+$ ]] && HOTFIX="hotfix-${BASH_REMATCH[1]}"
+if contains main; then
+  say "GitHub's main contains $SHA"
+elif [ -n "$HOTFIX" ] && contains "$HOTFIX"; then
+  say "GitHub's $HOTFIX contains $SHA (a hotfix release)"
+else
+  fail "GitHub's main${HOTFIX:+ and $HOTFIX} do not contain $SHA (or GitHub does not know it): push it with the guard script first"
+fi
 
 # occulited's tag v$V goes to GitHub with the release, before it: the notes link it
 OREPO="${OCCULITED_REPO:-openccu-lite/occulited}"
