@@ -27,7 +27,8 @@
 # checks are skipped and only the fork's global removal is checked. The session file is written as
 # the checkout's gate looks it up: by the SHA-256 of the id (occulited B-102) or by the id. The ids
 # have the shapes the gate accepts since occulited task 125 (D-77): a session id is 26 characters
-# of base32 and is taken from a cookie or ?sid=; the legacy alias is ten alphanumerics, lives in
+# of base32 and is taken from the gate cookie (from ?sid= as well only in a gate from before
+# openccu-lite task 439, which the checks follow); the legacy alias is ten alphanumerics, lives in
 # the legacy-sessions mirror and is taken from ?sid= under /addons/ alone, never from a cookie.
 # The cookie the gate reads is the gate cookie occulite_gate / __Secure-occulite_gate at
 # Path=/addons/ (openccu-lite task 259, D-78); the API's occulite_session is scoped to /api and is
@@ -578,7 +579,16 @@ if grep -q 'X-Occulite-Session' /etc/lighttpd/occulite-gate.lua; then
 echoed "an addon, HTTP cookie: the validated id" 200 $SID $R -H "$HC" http://ccu/addons/echo/
 echoed "an addon, HTTPS cookie over HTTP/2: the validated id" 200 $SID $R --http2 -H "$SC" $S/addons/echo/
 echoed "an addon, ?sid=@..@ with the legacy alias: the validated alias" 200 $ALIAS $R "$S/addons/echo/?sid=@$ALIAS@"
-echoed "an addon, ?sid=@..@ with the session id: the validated id" 200 $SID $R "$S/addons/echo/?sid=@$SID@"
+# task 439: the session id in ?sid= (the shells from before occulited task 125) is no credential;
+# a gate from before it, as a pin that has not moved yet, still takes it
+if grep -q 'live_sid(sid) or live_alias(sid)' /etc/lighttpd/occulite-gate.lua; then QSID_OLD=1; else QSID_OLD=0; fi
+if [ "$QSID_OLD" = 1 ]; then
+echoed "an addon, ?sid=@..@ with the session id: the validated id (a gate from before task 439)" 200 $SID $R "$S/addons/echo/?sid=@$SID@"
+else
+echoed "an addon, ?sid=@..@ with the session id: 401 (task 439)" 401 none $R "$S/addons/echo/?sid=@$SID@"
+echoed "an addon, ?sid= with the bare session id, a browser: the login" 302 none $R -H "Accept: text/html" "$S/addons/echo/x?a=1&sid=$SID"
+echoed "a CGI through occulited, ?sid= with the session id: 401 (task 439)" 401 none $R "$S/addons/cgi/settings.cgi?sid=@$SID@"
+fi
 echoed "an addon, the legacy alias in a cookie: 401 (an alias is taken from ?sid= alone)" 401 none $R -H "Cookie: $GC=$ALIAS" $S/addons/echo/
 if [ "$GC" = occulite_gate ]; then
 echoed "an addon, a live id under the API's cookie name: 401 (task 259: the gate reads the gate cookie alone)" 401 none $R -H "Cookie: occulite_session=$SID" $S/addons/echo/
@@ -587,7 +597,11 @@ else
   echo "skip  the API's cookie name at the gate: this occulited's gate still reads it (before task 259)"
 fi
 echoed "an addon, a live cookie and four forged headers: only the validated id" 200 $SID $R -H "$HC" $FORGED $S/addons/echo/
+if [ "$QSID_OLD" = 1 ]; then
 echoed "an addon, ?sid= and forged headers over HTTP/2: only the validated id" 200 $SID $R --http2 $FORGED "$S/addons/echo/x?a=1&sid=$SID"
+else
+echoed "an addon, ?sid= with the alias and forged headers over HTTP/2: only the validated alias" 200 $ALIAS $R --http2 $FORGED "$S/addons/echo/x?a=1&sid=$ALIAS"
+fi
 echoed "an addon, a live cookie and an empty forged header" 200 $SID $R -H "$HC" -H "X-Occulite-Session;" $S/addons/echo/
 before=$(reached)
 echoed "an addon, forged headers, no session: 401, not passed on" 401 none $R $FORGED $S/addons/echo/

@@ -101,7 +101,8 @@ API never takes it.
 **The session header `X-Occulite-Session`** is the better way for an addon to learn
 the user's session. The cookie's names can change, and have.
 - **What it holds:** the bare credential the gate accepted, without the `@` wrapping: the
-  session id (26 characters of `A-Z2-7`) from either cookie or from `?sid=`, or — on a request
+  session id (26 characters of `A-Z2-7`) from either gate cookie (never from `?sid=` since
+  openccu-lite 2.1.0), or — on a request
   the gate accepted by the ten-character legacy alias in `?sid=` alone, with no live cookie —
   that alias, which only the tclrega shim answers and the API refuses. An addon that validates
   the header against the API declares `ui.session_header`, is opened without `?sid=`, and so

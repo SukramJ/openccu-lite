@@ -182,7 +182,7 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
   is sent as `Authorization: Bearer` or as the password of HTTP basic authentication (for XML-RPC libraries) — **never
   in the URL**: since 1.3.0 the API reads no credential from `?sid=`, neither a token nor a session id, and answers
   such a request `401` with a message that names the header. `?sid=` lives on under `/addons/` alone, where the gate
-  takes the session id and the CCU's legacy alias for the addon pages that need it.
+  takes the CCU's legacy alias for the addon pages that need it - never the session id (since 2.1.0), never a token.
 - **The local token** `/usr/local/etc/occulite/local-token` is world-readable on purpose: every program on the system
   may read names and rooms with it. It holds **`meta:read` alone**.
 - **An addon's own token** comes from its manifest's `runtime.api_scopes`: minted at every start into
