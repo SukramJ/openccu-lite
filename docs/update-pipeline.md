@@ -80,6 +80,12 @@ that was checked, it is read again now, and a `422` of the kinds above means tha
 `GET /system-update` every few seconds until it answers again and `running.lite` is the pinned version. On a
 Raspberry Pi 4 the whole install takes about five minutes, on a Raspberry Pi 3 about six; allow 20.
 
+**6. Check.** Three minutes after its start the system looks at itself and compares with what it wrote down before the
+reboot: the version, the addons, the configuration files, the services. `GET /system-update` carries the result as
+`health.latest` - `{"ok": true, "to": "<version>", "problems": []}` after a clean update, the `problems` otherwise
+(`version`: the update was not installed) - and `health.pending` is `true` until the check has run. A pipeline that
+waits for `health.pending == false` and then requires `health.latest.ok` has the same answer the *Updates* page shows.
+
 ## Older versions and channels
 
 **Older versions:** step 3 takes any published version, an older one too. That is the rollback: pin the previous
