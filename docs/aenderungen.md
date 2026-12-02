@@ -177,6 +177,7 @@ Was openccu-lite gegenüber OpenCCU ändert, entfernt oder hinzufügt.
 - Recovery-System: eine abgebrochene Vergrößerung der Userfs wird fortgesetzt; nach einem fehlgeschlagenen Update startet das System normal
 - Recovery-System: kein Speichertest mehr bei jedem Update (er bleibt als eigener Menüpunkt); das Installationsprotokoll nennt die Schreibrate
 - Recovery-System: ein Update-Archiv wird nicht mehr entpackt, sondern direkt aus dem Archiv geprüft und geschrieben - schneller, weniger Schreibzugriffe auf die SD-Karte und kaum zusätzlicher Platzbedarf; das Archiv bleibt bis zum nächsten Start liegen, damit ein unterbrochenes Schreiben wiederholt werden kann
+- Updates: die bereitgestellte Datei wird vor dem Neustart vollständig geprüft (Archiv komplett, Prüfsummen, passende Hardware); was das Recovery-System ablehnen würde, wird abgelehnt, solange das System noch läuft
 
 ## Build und Releases
 

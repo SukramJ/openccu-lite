@@ -8,8 +8,10 @@ or a CI job calls the system's HTTP API with an API token. Together with a bot s
 bot opens a pull request when a new release is out, and merging it rolls the release out.
 
 The API does what the *Updates* page does: it downloads the release from GitHub, checks it against its published
-SHA-256 checksum, and reboots into the recovery system, which writes the new image and keeps the user partition
-(settings, pairings, addons, backups).
+SHA-256 checksum, reads the archive in full - is it complete, does the image in it match its own checksum, is it for
+this hardware - and only then reboots into the recovery system, which writes the new image and keeps the user
+partition (settings, pairings, addons, backups). A file that the recovery system would refuse is refused before the
+reboot: the system keeps running as it was.
 
 - [The token](#the-token)
 - [The steps](#the-steps)
@@ -64,16 +66,19 @@ file is staged (half a minute to several minutes, depending on the line; give th
 | `502 feed-unreachable` | GitHub did not answer |
 | `409 busy` | a download, an upload or an install is running (`detail.phase`) |
 | `422 no-space` | the user partition has no room for the file |
+| `422 update-damaged`, `update-checksum` | the archive cannot be read to its end, or a file in it does not match the checksum the archive carries for it (`detail.member`); nothing is staged |
+| `422 update-platform`, `update-boot-size` | the image is for another hardware, or its boot partition does not fit this system's (`detail.image`, `detail.system`); nothing is staged |
 
 `{"version": "latest"}` takes the newest release of the system's update channel instead of a pinned one.
 
 **4. Install.** `POST /system-update/install` → `200 {"armed": true, "rebooting": true}`. The system reboots into the
 recovery system, writes the new image and reboots again. `409 nothing-staged` without step 3, `409 busy` while a
-download runs or an install has already started.
+download runs or an install has already started. The staged file was checked in step 3; if it is no longer the file
+that was checked, it is read again now, and a `422` of the kinds above means that nothing was rebooted.
 
 **5. Wait.** The API is unreachable for a few minutes or answers `503`; treat both as "not yet". Poll
 `GET /system-update` every few seconds until it answers again and `running.lite` is the pinned version. On a
-Raspberry Pi 4 the whole install took about eight minutes; allow 20.
+Raspberry Pi 4 the whole install takes about five minutes, on a Raspberry Pi 3 about six; allow 20.
 
 ## Older versions and channels
 

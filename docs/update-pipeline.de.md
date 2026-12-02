@@ -9,8 +9,10 @@ Git-Repository, der Bot öffnet einen Pull Request, sobald ein neues Release ers
 Release aus.
 
 Die API macht dasselbe wie die Seite *Updates*: Sie lädt das Release von GitHub, prüft es gegen seine veröffentlichte
-SHA-256-Prüfsumme und startet das Wiederherstellungssystem, das das neue Image schreibt und die Benutzerpartition
-behält (Einstellungen, Anlernungen, Addons, Sicherungen).
+SHA-256-Prüfsumme, liest das Archiv vollständig - ist es komplett, passt das Image darin zu seiner eigenen Prüfsumme,
+ist es für diese Hardware - und startet erst dann das Wiederherstellungssystem, das das neue Image schreibt und die
+Benutzerpartition behält (Einstellungen, Anlernungen, Addons, Sicherungen). Eine Datei, die das
+Wiederherstellungssystem ablehnen würde, wird vor dem Neustart abgelehnt: Das System läuft weiter wie zuvor.
 
 - [Das Token](#das-token)
 - [Die Schritte](#die-schritte)
@@ -66,16 +68,21 @@ geben): `200 {"version": "2.0.0", "sha256": "…", …}`. Fehler:
 | `502 feed-unreachable` | GitHub hat nicht geantwortet |
 | `409 busy` | ein Download, ein Upload oder eine Installation läuft (`detail.phase`) |
 | `422 no-space` | auf der Benutzerpartition ist kein Platz für die Datei |
+| `422 update-damaged`, `update-checksum` | das Archiv lässt sich nicht bis zum Ende lesen, oder eine Datei darin passt nicht zu der Prüfsumme, die das Archiv für sie mitbringt (`detail.member`); nichts wird bereitgestellt |
+| `422 update-platform`, `update-boot-size` | das Image ist für eine andere Hardware, oder seine Boot-Partition passt nicht zu der des Systems (`detail.image`, `detail.system`); nichts wird bereitgestellt |
 
 `{"version": "latest"}` nimmt statt einer festen Version das neueste Release des Update-Kanals des Systems.
 
 **4. Installieren.** `POST /system-update/install` → `200 {"armed": true, "rebooting": true}`. Das System startet ins
 Wiederherstellungssystem, schreibt das neue Image und startet erneut. `409 nothing-staged` ohne Schritt 3, `409 busy`,
-solange ein Download läuft oder eine Installation schon begonnen hat.
+solange ein Download läuft oder eine Installation schon begonnen hat. Die bereitgestellte Datei wurde in Schritt 3
+geprüft; ist sie nicht mehr die geprüfte Datei, wird sie jetzt erneut gelesen, und ein `422` der Arten oben heißt, dass
+nicht neu gestartet wurde.
 
 **5. Warten.** Die API ist einige Minuten nicht erreichbar oder antwortet mit `503`; beides heißt „noch nicht“.
 `GET /system-update` alle paar Sekunden abfragen, bis es wieder antwortet und `running.lite` die festgelegte Version
-ist. Auf einem Raspberry Pi 4 hat die ganze Installation etwa acht Minuten gedauert; 20 Minuten einplanen.
+ist. Auf einem Raspberry Pi 4 dauert die ganze Installation etwa fünf Minuten, auf einem Raspberry Pi 3 etwa sechs;
+20 Minuten einplanen.
 
 ## Ältere Versionen und Update-Kanäle
 
