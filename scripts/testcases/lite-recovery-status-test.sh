@@ -49,14 +49,13 @@ PY
 }
 
 LOG_PREPARE='Starting firmware update (DO NOT INTERRUPT!!!):<br/>
-[1/7] Checking uploaded data... 313133836 bytes received, OK<br/>
-[2/7] Calculating SHA256 checksum....0b2a9c<br/>
-[3/7] Checking free disk space... 25804304384 bytes, OK<br/>
-[4/7] Checking storage performance.... sequential write: 21.44 MB/s (OK: > 10.0 MB/s)<br/>
-[5/7] Preparing uploaded data... zip identified, unarchiving......'
+[1/6] Checking uploaded data... 313133836 bytes received, OK<br/>
+[2/6] Calculating SHA256 checksum....0b2a9c<br/>
+[3/6] Checking free disk space... 25804304384 bytes, OK<br/>
+[4/6] Preparing uploaded data... zip identified, unarchiving......'
 LOG_INSTALL="$LOG_PREPARE OK<br/>
-[6/7] Verifying uploaded data....OK (sha256sum), DONE<br>
-[7/7] Preparing firmware update... OK<br/>
+[5/6] Verifying uploaded data....OK (sha256sum), DONE<br>
+[6/6] Preparing firmware update... OK<br/>
 [1/5] Validate update directory... OK<br/>
 [2/5] Checking update_script... OK<br/>
 [3/5] Checking for rootfs filesystem images... none<br/>
@@ -83,7 +82,7 @@ fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; printf 'Starting firmware update (D
 check "started, no step: prepare without a step" 'u["phase"] == "prepare" and "step" not in u and u["log_bytes"] > 0'
 
 fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; printf '%s' "$LOG_PREPARE" >"$W/r/tmp/fwinstall.log"; cgi
-check "prepare, step 5 of 7" 'u["phase"] == "prepare" and u["step"] == 5 and u["steps"] == 7 and u["running"] is True and "flashing" not in u'
+check "prepare, step 4 of 6" 'u["phase"] == "prepare" and u["step"] == 4 and u["steps"] == 6 and u["running"] is True and "flashing" not in u'
 check "log_bytes is the log's size" "u['log_bytes'] == $(wc -c <"$W/r/tmp/fwinstall.log")"
 
 fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; printf '%s' "$LOG_INSTALL" >"$W/r/tmp/fwinstall.log"; cgi
@@ -109,20 +108,20 @@ mkdir -p "$W/r/tmp/img"; head -c 4096 /dev/zero >"$W/r/tmp/img/rootfs.ext4"
 dd_proc 914 if=/tmp/img/rootfs.ext4 of=/dev/mmcblk0p2 bs=4M conv=fsync status=none; part mmcblk0p2 4 4194304; cgi
 check "a dd from an image file: its size is the total" 'u["total"] == 4096 and u["written"] == 2048 and u["flashing"] == "mmcblk0p2"'
 
-fresh; printf '%sflashing bootfs..OK, flashing rootfs..OK, DONE<br/>\nFinished firmware update successfully.<br/>\n' "$LOG_INSTALL" >"$W/r/tmp/fwinstall.log"; cgi
+fresh; printf '%sflashing bootfs..268435456 bytes in 21.3 s (12.60 MB/s), OK, flashing rootfs..1073741824 bytes in 80.0 s (13.42 MB/s), OK, DONE<br/>\nFinished firmware update successfully.<br/>\n' "$LOG_INSTALL" >"$W/r/tmp/fwinstall.log"; cgi
 check "done, the lock gone" 'u["phase"] == "done" and u["running"] is False and "flashing" not in u'
 
 fresh; printf '%s\nERROR: unattended firmware update failed (rc=1), rebooting into the normal system<br/>\n' "$LOG_PREPARE" >"$W/r/tmp/fwinstall.log"; cgi
 check "failed" 'u["phase"] == "failed" and u["running"] is False'
 
 # --- garbage ----------------------------------------------------------------------------------
-fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; head -c 20000 /dev/urandom >"$W/r/tmp/fwinstall.log"; printf '\n[2/7] x' >>"$W/r/tmp/fwinstall.log"; cgi
+fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; head -c 20000 /dev/urandom >"$W/r/tmp/fwinstall.log"; printf '\n[2/6] x' >>"$W/r/tmp/fwinstall.log"; cgi
 check "a binary log: still JSON" 'u["running"] is True and u["phase"] in ("prepare", "starting")'
 
-fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; printf '"},{"x":"\\\n[1/7] "quoted" {braces} </script>\nflashing ro"otfs\n' >"$W/r/tmp/fwinstall.log"; cgi
+fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; printf '"},{"x":"\\\n[1/6] "quoted" {braces} </script>\nflashing ro"otfs\n' >"$W/r/tmp/fwinstall.log"; cgi
 check "quotes, braces, backslashes in the log: still JSON, nothing of it copied" 'u["step"] == 1 and "x" not in d'
 
-fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; printf '[9/7] x\n' >"$W/r/tmp/fwinstall.log"; cgi
+fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; printf '[9/6] x\n' >"$W/r/tmp/fwinstall.log"; cgi
 check "a step past its count: no step" '"step" not in u'
 
 fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; printf '[99999999999999999999/99999999999999999999] x\n' >"$W/r/tmp/fwinstall.log"; cgi

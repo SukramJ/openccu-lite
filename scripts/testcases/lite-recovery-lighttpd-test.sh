@@ -262,9 +262,9 @@ port80 "443 taken"; kill $ncpid 2>/dev/null; wait $ncpid 2>/dev/null
 
 # the install status through lighttpd, on both ports: the update object and the raw log
 pem /tmp/a.crt /tmp/a.key; s51
-: >/tmp/.runningFirmwareUpdate; printf 'Starting firmware update (DO NOT INTERRUPT!!!):<br/>\n[1/7] Checking uploaded data... OK<br/>\n[5/7] Preparing uploaded data... ' >/tmp/fwinstall.log
+: >/tmp/.runningFirmwareUpdate; printf 'Starting firmware update (DO NOT INTERRUPT!!!):<br/>\n[1/6] Checking uploaded data... OK<br/>\n[4/6] Preparing uploaded data... ' >/tmp/fwinstall.log
 for u in http://127.0.0.1 https://127.0.0.1; do
-  s=$(req -k $u/api/system/v1/health); { [ "$s" = 503 ] && grep -q '"update":{"running":true,"phase":"prepare","step":5,"steps":7,' $B; } && ok "$u: the update object" || bad "$u: $s $(cat $B)"
+  s=$(req -k $u/api/system/v1/health); { [ "$s" = 503 ] && grep -q '"update":{"running":true,"phase":"prepare","step":4,"steps":6,' $B; } && ok "$u: the update object" || bad "$u: $s $(cat $B)"
   s=$(req -k $u/fwinstall.log); { [ "$s" = 200 ] && case "$(hdr Content-Type)" in text/plain*) true ;; *) false ;; esac && cmp -s $B /tmp/fwinstall.log; } && ok "$u: /fwinstall.log is the raw output, text/plain" || bad "$u: /fwinstall.log $s $(hdr Content-Type)"
   s=$(req -k -H 'Range: bytes=10-' $u/fwinstall.log); [ "$s" = 206 ] && ok "$u: /fwinstall.log answers a range" || bad "$u: range $s"
 done

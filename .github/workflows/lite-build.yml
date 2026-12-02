@@ -262,6 +262,8 @@ jobs:
         # the static checks of fwinstall.sh and S90AutoUpdate; the loop-device part needs /dev/loop-control,
         # which this runner's container has not, so it runs on GitHub's runners and on a workstation only
         run: sh scripts/testcases/lite-userfs-grow-test.sh
+      - name: The recovery's update runs no storage benchmark and logs the write rate
+        run: sh scripts/testcases/lite-fwinstall-steps-test.sh
       - name: The recovery removes an upload that fwprepare refused
         # the static checks, and fwinstall.sh in an unprivileged debian container (docker, apt over the network)
         run: sh scripts/testcases/lite-fwprepare-cleanup-test.sh

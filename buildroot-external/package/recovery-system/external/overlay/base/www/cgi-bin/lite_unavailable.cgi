@@ -14,7 +14,7 @@
 # the JSON stays valid whatever the log holds; what cannot be read is left out, the answer stays.
 #
 #   "update": {"running": true|false, "phase": "starting|prepare|install|done|failed",
-#              "step": n, "steps": m,               the last "[n/m]" of the log (7 prepare, 5 install)
+#              "step": n, "steps": m,               the last "[n/m]" of the log (6 prepare, 5 install)
 #              "flashing": "bootfs|rootfs|...",     while a dd writes a partition
 #              "written": bytes, "total": bytes,    the partition's counter, the source's size
 #              "log_bytes": bytes}                  the size of /fwinstall.log, the raw output
@@ -53,7 +53,7 @@ update_json() {
   if [ "$failed" = 1 ]; then phase=failed
   elif [ "$finished" = 1 ]; then phase="done"
   elif [ "$m" = 5 ]; then phase=install
-  elif [ "$m" = 7 ] || [ "$started" = 1 ]; then phase=prepare
+  elif [ "$m" = 6 ] || [ "$started" = 1 ]; then phase=prepare
   else phase=starting
   fi
   out="\"running\":$running,\"phase\":\"$phase\""

@@ -579,6 +579,36 @@ EOF
   return 0
 }
 
+# openccu-lite (task 529): the rate at which a partition was written, for the install log.
+# now_cs is the time since boot in hundredths of a second (/proc/uptime: no date with
+# fractions in every busybox, and the clock may be set while the update runs); empty
+# when it cannot be read. write_rate <bytes> <start> prints "<bytes> bytes in <t> s
+# (<r> MB/s), " - the dd it follows ends with conv=fsync, so the time is the card's, not
+# the page cache's - and nothing when a value is missing. Never fails the update.
+now_cs()
+{
+  local up=""
+  read -r up _ </proc/uptime 2>/dev/null
+  case "${up}" in
+    *[!0-9.]*|'') return 0 ;;
+    *.??) echo "${up%.*}${up#*.}" ;;
+  esac
+  return 0
+}
+
+write_rate()
+{
+  local end=""
+  end=$(now_cs)
+  awk -v b="${1}" -v s="${2}" -v e="${end}" 'BEGIN {
+    if (b !~ /^[0-9]+$/ || s !~ /^[0-9]+$/ || e !~ /^[0-9]+$/) exit
+    t = (e - s) / 100
+    if (b + 0 <= 0 || t <= 0) exit
+    printf "%.0f bytes in %.1f s (%.2f MB/s), ", b, t, b / t / 1000000
+  }' 2>/dev/null
+  return 0
+}
+
 # what every EXIT trap runs: the lock goes, and an uploaded file that fwprepare
 # did not get through (FWPREPARE_FILE stays set until it succeeds) is removed
 # together with its extraction directory, so that a failed update does not
@@ -633,7 +663,7 @@ fwprepare()
   filename=${1}
   FWPREPARE_FILE="${filename}"
 
-  echo -ne "[1/7] Checking uploaded data... "
+  echo -ne "[1/6] Checking uploaded data... "
   # check if filename exists
   if [[ ! -f "${filename}" ]]; then
     echo "ERROR: ('${filename}' does not exist)"
@@ -650,7 +680,7 @@ fwprepare()
 
   ########
   # calculate/output sha256 checksum of uploaded data
-  echo -ne "[2/7] Calculating SHA256 checksum..."
+  echo -ne "[2/6] Calculating SHA256 checksum..."
 
   # start a progress bar outputing dots every few seconds
   awk 'BEGIN{while(1){printf".";fflush();system("sleep 3");}}' &
@@ -669,7 +699,7 @@ fwprepare()
 
   ########
   # create tmpdir and output available disk space
-  echo -ne "[3/7] Checking free disk space... "
+  echo -ne "[3/6] Checking free disk space... "
   TMPDIR="${filename}-dir"
   rm -rf "${TMPDIR}"
   if ! mkdir -p "${TMPDIR}"; then
@@ -688,72 +718,15 @@ fwprepare()
   fi
   echo "OK<br/>"
 
-  ########
-  # create tmpdir and output available disk space
-  echo -ne "[4/7] Checking storage performance..."
-
-  # start a progress bar outputing dots every few seconds
-  awk 'BEGIN{while(1){printf".";fflush();system("sleep 3");}}' &
-  PROGRESS_PID=$!
-  # shellcheck disable=SC2064
-  trap "stop_progress; on_exit" EXIT
-
-  # run the file i/o test using 'fio' which emulates a
-  # Apps Class A1 performance test
-  if ! RES=$(/usr/bin/fio --output-format=terse --max-jobs=4 /usr/share/agnostics/sd_bench.fio | cut -f 3,7,8,48,49 -d";" -) || [[ -z "${RES}" ]]; then
-    echo "WARNING: performance test failed"
-    # stop the progress output
-    stop_progress && trap "on_exit" EXIT
-  else
-    # stop the progress output
-    stop_progress && trap "on_exit" EXIT
-    rm -f /usr/local/tmp/sd.test.file
-
-    swri=$(echo "${RES}" | head -n 2 | tail -n 1 | cut -d ";" -f 4)
-    swrimb=$(echo "${swri}" | awk '{printf "%.2f",($1/1000)}')
-    rwri=$(echo "$RES" | head -n 3 | tail -n 1 | cut -d ";" -f 5)
-    rrea=$(echo "$RES" | head -n 4 | tail -n 1 | cut -d ";" -f 3)
-    pass=0
-
-    # sequential write check
-    echo -ne "sequential write: ${swrimb} MB/s"
-    if [[ "${swri}" -lt 10000 ]]; then
-      echo -ne " (WARN! < 10.0 MB/s), "
-      pass=1
-    else
-      echo -ne " (OK: > 10.0 MB/s), "
-    fi
-
-    # random write check
-    echo -ne "random write: ${rwri} IOPS"
-    if [[ "${rwri}" -lt 500 ]]; then
-      echo -ne " (WARN! < 500 IOPS), "
-      pass=1
-    else
-      echo -ne " (OK: > 500 IOPS), "
-    fi
-
-    # random read check
-    echo -ne "random read: ${rrea} IOPS"
-    if [[ "${rrea}" -lt 1500 ]]; then
-      echo -ne " (WARN! < 1500 IOPS), "
-      pass=1
-    else
-      echo -ne " (OK: > 1500 IOPS), "
-    fi
-
-    # final pass check
-    if [[ "${pass}" -eq 0 ]]; then
-      echo "PASSED<br/>"
-    else
-      echo "WARNING: Update process will take considerable time!<br/>"
-    fi
-
-  fi
+  # openccu-lite (task 529): no storage benchmark here any more. fio's sd_bench (two 64 MiB
+  # direct writes, 10 s of random writes, 10 s of random reads) ran on every update, cost
+  # half a minute and 128 MiB of writes, and its result changed nothing but a warning. It
+  # stays in the recovery as the manual diagnosis (check_storage.cgi); the install prints
+  # the rate at which it wrote each partition instead (write_rate).
 
   ########
   # check if file is a valid firmware update/recovery file
-  echo -ne "[5/7] Preparing uploaded data... "
+  echo -ne "[4/6] Preparing uploaded data... "
 
   FILETYPE=""
 
@@ -1084,7 +1057,7 @@ fwprepare()
 
   ######
   # now we have unarchived everyting to TMPDIR, so lets check if it is valid
-  echo -ne "[6/7] Verifying uploaded data..."
+  echo -ne "[5/6] Verifying uploaded data..."
 
   # start a progress bar outputing dots every few seconds
   awk 'BEGIN{while(1){printf".";fflush();system("sleep 3");}}' &
@@ -1126,7 +1099,7 @@ fwprepare()
   ######
   # now we check if update_script is required and found and if so we
   # flag this firmware update accordingly
-  echo -ne "[7/7] Preparing firmware update... "
+  echo -ne "[6/6] Preparing firmware update... "
 
   if ! ls "${TMPDIR}"/*.img >/dev/null 2>&1 &&
      ! ls "${TMPDIR}"/*.ext4 >/dev/null 2>&1 &&
@@ -1276,6 +1249,7 @@ fwinstall()
       trap "stop_progress; on_exit" EXIT
 
       # use dd to write the image file to the boot partition
+      WRITE_START=$(now_cs)
       if ! /bin/dd if="${ext4_file}" of="${ROOTFS_DEV}" bs=4M conv=fsync status=none; then
         echo "ERROR: (dd)<br/>"
         exit 1
@@ -1283,6 +1257,7 @@ fwinstall()
 
       # stop the progress output
       stop_progress && trap "on_exit" EXIT
+      write_rate "$(stat -c%s "${ext4_file}" 2>/dev/null)" "${WRITE_START}"
 
       if ! mount -o ro "${ROOTFS_DEV}" /rootfs; then
         echo "ERROR: (mount)<br/>"
@@ -1390,6 +1365,7 @@ fwinstall()
       trap "stop_progress; on_exit" EXIT
 
       # use dd to write the image file to the boot partition
+      WRITE_START=$(now_cs)
       if ! /bin/dd if="${vfat_file}" of="${BOOTFS_DEV}" bs=4M conv=fsync status=none; then
         echo "ERROR: (dd)<br/>"
         exit 1
@@ -1397,6 +1373,7 @@ fwinstall()
 
       # stop the progress output
       stop_progress && trap "on_exit" EXIT
+      write_rate "${BOOTFS_SIZE}" "${WRITE_START}"
 
       if ! mount -o ro "${BOOTFS_DEV}" /bootfs; then
         echo "ERROR: (mount)<br/>"
@@ -1549,6 +1526,7 @@ fwinstall()
       trap "stop_progress; on_exit" EXIT
 
       # use dd to write the image file to the boot partition
+      WRITE_START=$(now_cs)
       if ! /bin/dd if="${BOOTFS_LOOPDEV}" of="${BOOTFS_DEV}" bs=4M conv=fsync status=none; then
         echo "ERROR: (dd)<br/>"
         exit 1
@@ -1556,6 +1534,7 @@ fwinstall()
 
       # stop the progress output
       stop_progress && trap "on_exit" EXIT
+      write_rate "${BOOTFS_LOOPSIZE}" "${WRITE_START}"
 
       if ! mount -o ro "${BOOTFS_DEV}" /bootfs; then
         echo "ERROR: (mount)<br/>"
@@ -1692,6 +1671,7 @@ fwinstall()
       trap "stop_progress; on_exit" EXIT
 
       # use dd to write the image file to the boot partition
+      WRITE_START=$(now_cs)
       if ! /bin/dd if="${ROOTFS_LOOPDEV}" of="${ROOTFS_DEV}" bs=4M conv=fsync status=none; then
         echo "ERROR: (dd)<br/>"
         exit 1
@@ -1699,6 +1679,7 @@ fwinstall()
 
       # stop the progress output
       stop_progress && trap "on_exit" EXIT
+      write_rate "${ROOTFS_LOOPSIZE}" "${WRITE_START}"
 
       if ! mount -o ro "${ROOTFS_DEV}" /rootfs; then
         echo "ERROR: (mount)<br/>"

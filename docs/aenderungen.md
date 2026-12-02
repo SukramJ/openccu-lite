@@ -175,6 +175,7 @@ Was openccu-lite gegenüber OpenCCU ändert, entfernt oder hinzufügt.
 - Gerätefirmware von eQ-3 prüfen und herunterladen, eigene Firmware hochladen
 - Installationsprotokoll des Recovery-Systems landet im Journal
 - Recovery-System: eine abgebrochene Vergrößerung der Userfs wird fortgesetzt; nach einem fehlgeschlagenen Update startet das System normal
+- Recovery-System: kein Speichertest mehr bei jedem Update (er bleibt als eigener Menüpunkt); das Installationsprotokoll nennt die Schreibrate
 
 ## Build und Releases
 
