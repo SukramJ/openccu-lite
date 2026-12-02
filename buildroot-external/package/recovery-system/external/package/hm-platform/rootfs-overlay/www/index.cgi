@@ -3,7 +3,15 @@
 
 echo -ne "Content-Type: text/html; charset=iso-8859-1\r\n\r\n"
 
-if [ -f /tmp/.runningFirmwareUpdate ] || [ -e /usr/local/.firmwareUpdate ]; then
+# openccu-lite (task 534): an update could not be written and the recovery waits - what happened
+# and what can be done, instead of the menu (one click away: /?menu) or the log of the last run
+if [ -f /tmp/.recoveryWaiting ] && [ ! -f /tmp/.runningFirmwareUpdate ] && [ "${QUERY_STRING:-}" != "menu" ]; then
+  . /lib/recovery-waiting.sh
+  recovery_waiting_page
+  exit 0
+fi
+
+if [ -f /tmp/.runningFirmwareUpdate ] || { [ -e /usr/local/.firmwareUpdate ] && [ ! -f /tmp/.recoveryWaiting ]; }; then
   echo "Displaying running firmware update output:<br/>"
   echo "==========================================<br/>"
 

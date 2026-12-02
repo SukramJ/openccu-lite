@@ -355,6 +355,96 @@ root_is "$W/ova.img" $((2048 + 32768)) 32 "$W/ova.blob" && [ "$(sum_part "${LOOP
 }
 case10
 
+# --- 11-14: S90AutoUpdate after a write that did not finish (task 534) --------------------------------
+# The recovery's boot script whole, under busybox ash: /bin/fwinstall.sh runs the fork's, /sbin/reboot
+# only counts. A write is cut short by an unzip that gives up after 3 MiB of the image while the
+# install streams it into the rootfs (/tmp/break-stream: how many times).
+S90="$FORK/buildroot-external/package/recovery-system/external/overlay/base/etc/init.d/S90AutoUpdate"
+printf '#!/bin/sh\nexec busybox sh %s "$@"\n' "$FW" >/bin/fwinstall.sh; chmod 0755 /bin/fwinstall.sh
+printf '#!/bin/sh\necho reboot >>/tmp/reboots\n' >/sbin/reboot; chmod 0755 /sbin/reboot
+if [ "$(readlink -f /usr/bin/unzip)" = /usr/bin/busybox ]; then REAL_UNZIP="busybox unzip"; else mv /usr/bin/unzip /usr/bin/unzip.real; REAL_UNZIP=/usr/bin/unzip.real; fi
+rm -f /usr/bin/unzip
+cat >/usr/bin/unzip <<UNZIP
+#!/bin/sh
+n=\$(cat /tmp/break-stream 2>/dev/null || echo 0)
+if [ "\$n" -gt 0 ] && [ "\$1" = -p ] && [ "\${3%.img}" != "\$3" ] && [ -f /tmp/.fwinstall-writing ]; then
+  echo \$((n - 1)) >/tmp/break-stream
+  $REAL_UNZIP "\$@" | head -c 3145728
+  exit 1
+fi
+exec $REAL_UNZIP "\$@"
+UNZIP
+chmod 0755 /usr/bin/unzip
+s90() { rm -f /tmp/reboots; busybox sh "$S90" "$@" >"$W/s90.log" 2>&1; echo $?; }
+reboots() { [ -f /tmp/reboots ] && wc -l </tmp/reboots | tr -d ' ' || echo 0; }
+state() { sed -n "s/^$1=//p" /tmp/.recoveryWriteFailed 2>/dev/null; }
+# stage <case>: a fresh card, the release zip linked as occulited links it, no state of a case before
+stage() {
+  newdisk rpi3 || return 1
+  rm -f /tmp/.fwinstall-writing /tmp/.recoveryWriteFailed /tmp/.recoveryWaiting /tmp/fwinstall.log /tmp/break-stream
+  mkzip /userfs/tmp/update.zip "$W/new.img" || { bad "$1 setup: zip"; return 1; }
+  ln -sfn /userfs/tmp/update.zip /usr/local/.firmwareUpdate
+  OLD_BOOT=$(sum_part "${LOOP}p1")
+  return 0
+}
+
+case11() {
+stage 11 || return
+echo 1 >/tmp/break-stream
+rc=$(s90 start)
+[ "$(reboots)" = 1 ] && ok "11 cut short once: the retry installed it and the system reboots" || bad "11 reboots $(reboots), rc $rc: $(tr '\n' ' ' <"$W/s90.log" | cut -c1-600)"
+grep -q 'Second attempt after a write that did not finish' /tmp/fwinstall.log && grep -q 'Finished firmware update successfully' /tmp/fwinstall.log && ok "11 the second attempt's log ends finished" || bad "11 log: $(tr '\n' ' ' </tmp/fwinstall.log | cut -c1-600)"
+root_is "$W/new.img" && [ "$(sum_part "${LOOP}p1")" = "$NEW_BOOT" ] && ok "11 both partitions are the image's" || bad "11 the partitions differ"
+[ ! -e /usr/local/.recoveryMode ] && [ ! -e /usr/local/.firmwareUpdate ] && [ ! -e /usr/local/.recoveryWriteFailed ] && [ ! -e /tmp/.recoveryWriteFailed ] && [ ! -e /tmp/.recoveryWaiting ] && ok "11 the markers and the state are gone" || bad "11 left: $(ls -a /usr/local/ /tmp | tr '\n' ' ')"
+grep -l 'a second attempt follows' /userfs/var/recovery/*.log >/dev/null 2>&1 && ok "11 the first run's log is kept on the userfs" || bad "11 no kept log of the first run"
+}
+case11
+
+case12() {
+stage 12 || return
+echo 2 >/tmp/break-stream
+rc=$(s90 start)
+[ "$rc" = 0 ] && [ "$(reboots)" = 0 ] && ok "12 cut short twice: no reboot, it waits" || bad "12 rc $rc, reboots $(reboots): $(tr '\n' ' ' <"$W/s90.log" | cut -c1-600)"
+[ "$(state failures)" = 2 ] && [ "$(state partition)" = rootfs ] && ok "12 the state: two failures, the rootfs" || bad "12 state: $(tr '\n' ' ' </tmp/.recoveryWriteFailed 2>&1)"
+case "$(state error)" in ERROR:*) ok "12 the error line starts at its word: $(state error)" ;; *) bad "12 error line: $(state error)" ;; esac
+cmp -s /tmp/.recoveryWriteFailed /usr/local/.recoveryWriteFailed && ok "12 the state is kept on the userfs" || bad "12 the userfs copy differs"
+[ -e /tmp/.recoveryWaiting ] && [ -e /usr/local/.recoveryMode ] && [ -L /usr/local/.firmwareUpdate ] && ok "12 waiting; the boot marker and the update link stay" || bad "12 markers: $(ls -a /usr/local /tmp | tr '\n' ' ')"
+[ -f /userfs/tmp/update.zip ] && ok "12 the archive stays for another attempt" || bad "12 the archive is gone"
+[ "$(sum_part "${LOOP}p1")" = "$OLD_BOOT" ] && ok "12 the boot partition was not touched (the rootfs comes first)" || bad "12 the boot partition changed"
+grep -q 'the system stays in its recovery system' /tmp/fwinstall.log && ok "12 the log says it stays in the recovery" || bad "12 log: $(tail -c 400 /tmp/fwinstall.log)"
+grep -q 'is read from the archive\|from the archive' /tmp/fwinstall.log && ok "12 both attempts from the archive" || bad "12 not from the archive"
+
+# 13: a boot while it waits (the userfs state only): no attempt, the page again
+rm -f /tmp/.recoveryWriteFailed /tmp/.recoveryWaiting /tmp/fwinstall.log /tmp/break-stream
+before=$(sum_part "${LOOP}p2")
+rc=$(s90 start)
+[ "$(reboots)" = 0 ] && [ -e /tmp/.recoveryWaiting ] && [ "$(state failures)" = 2 ] && ok "13 a boot while it waits: no attempt, waiting again" || bad "13 reboots $(reboots): $(tr '\n' ' ' <"$W/s90.log" | cut -c1-400)"
+[ "$(sum_part "${LOOP}p2")" = "$before" ] && ! grep -q flashing /tmp/fwinstall.log && ok "13 nothing written" || bad "13 a write ran"
+
+# 14: "Install again" on the page (S90AutoUpdate again), the card fine now: installed, the state gone
+rm -f /tmp/.recoveryWaiting
+rc=$(s90 again)
+[ "$(reboots)" = 1 ] && root_is "$W/new.img" && [ "$(sum_part "${LOOP}p1")" = "$NEW_BOOT" ] && ok "14 install again: installed, reboot" || bad "14 reboots $(reboots), rc $rc: $(tr '\n' ' ' <"$W/s90.log" | cut -c1-600)"
+[ ! -e /usr/local/.recoveryWriteFailed ] && [ ! -e /tmp/.recoveryWriteFailed ] && [ ! -e /usr/local/.recoveryMode ] && [ ! -e /usr/local/.firmwareUpdate ] && ok "14 the state and the markers are gone" || bad "14 left: $(ls -a /usr/local /tmp | tr '\n' ' ')"
+}
+case12
+
+# 15: refused before anything is written (another board's image): as upstream - markers gone, reboot
+case15() {
+newdisk rpi3 || return
+rm -f /tmp/.fwinstall-writing /tmp/.recoveryWriteFailed /tmp/.recoveryWaiting /tmp/fwinstall.log /tmp/break-stream
+OLD_BOOT=$(sum_part "${LOOP}p1"); OLD_ROOT=$(sum_part "${LOOP}p2")
+mkimage "$W/other.img" rpi4 other || { bad "15 setup"; return; }
+mkzip /userfs/tmp/update.zip "$W/other.img" || { bad "15 setup: zip"; return; }
+ln -sfn /userfs/tmp/update.zip /usr/local/.firmwareUpdate
+rc=$(s90 start)
+[ "$(reboots)" = 1 ] && ok "15 refused: the old system reboots" || bad "15 reboots $(reboots): $(tr '\n' ' ' <"$W/s90.log" | cut -c1-400)"
+[ ! -e /tmp/.recoveryWriteFailed ] && [ ! -e /tmp/.recoveryWaiting ] && [ ! -e /usr/local/.firmwareUpdate ] && [ ! -e /usr/local/.recoveryMode ] && ok "15 no state, the markers gone" || bad "15 left: $(ls -a /usr/local /tmp | tr '\n' ' ')"
+[ "$(sum_part "${LOOP}p1")" = "$OLD_BOOT" ] && [ "$(sum_part "${LOOP}p2")" = "$OLD_ROOT" ] && ok "15 both partitions untouched" || bad "15 a partition was written"
+grep -q 'rebooting into the normal system' /tmp/fwinstall.log && ok "15 the log says so, as before" || bad "15 log: $(tail -c 300 /tmp/fwinstall.log)"
+}
+case15
+
 # An image with a larger rootfs is not a case here: upstream's resize_rootfs rewrites the partition
 # table and formats the new partition at once, and on a loop device without udev the partition's
 # node is not always back in time ("/dev/loopNp2 does not exist"). The stream path calls it as

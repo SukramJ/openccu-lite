@@ -48,6 +48,15 @@ n_rate=$(echo "$fi" | grep -c 'write_rate ".*" "\${WRITE_START}"')
 [ "$n_dd" -ge 4 ] && [ "$n_dd" = "$n_start" ] && [ "$n_dd" = "$n_rate" ] && ok "all $n_dd partition writes are timed and report their rate" || bad "$n_dd partition writes, $n_start timed, $n_rate rates"
 echo "$fi" | grep -q 'conv=fsync' && ok "the writes end with fsync (the rate is the card's)" || bad "no conv=fsync"
 
+# task 534: every partition write is announced by write_begin, and only a finished run ends it
+n_begin=$(echo "$fi" | grep -c 'write_begin \(rootfs\|bootfs\)$')
+[ "$n_begin" = "$n_start" ] && ok "every timed partition write is preceded by write_begin ($n_begin)" || bad "$n_begin write_begin for $n_start writes"
+awk '/write_begin (rootfs|bootfs)$/ { w = NR } /WRITE_START=\$\(now_cs\)/ { if (!w || NR - w != 1) bad = 1; w = 0 } END { exit bad }' "$FW" && ok "write_begin sits right before each write's timer" || bad "a write without write_begin right before it"
+[ "$(grep -c 'write_begin bootloader$' "$FW")" -ge 3 ] && ok "the boot loader sectors are announced (stream, GRUB, U-Boot)" || bad "write_begin bootloader: $(grep -c 'write_begin bootloader$' "$FW")"
+rs=$(sed -n '/^resize_rootfs()$/,/^}$/p' "$FW")
+echo "$rs" | grep -q 'write_begin partitions' && echo "$rs" | grep -q 'write_begin userfs' && ok "resize_rootfs announces its table rewrite and the userfs shrink" || bad "resize_rootfs writes unannounced"
+[ "$(grep -c '^write_end$' "$FW")" = 1 ] && awk '/^write_end$/ { e = NR } /^echo "Finished firmware update successfully/ { f = NR } END { exit !(e && f && f - e == 1) }' "$FW" && ok "write_end once, right before the finished line" || bad "write_end not right before the finished line"
+
 # the two functions, run: a fixed clock instead of /proc/uptime for the rate, the real one for now_cs
 T=$(mktemp -d) || exit 2
 trap 'rm -rf "$T"' EXIT

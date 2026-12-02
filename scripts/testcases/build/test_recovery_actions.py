@@ -281,6 +281,62 @@ class RecoveryActionsTest(unittest.TestCase):
                 self.assertEqual(self.lock.exists(), not released)
                 self.assertFalse(marker.exists())
 
+    # openccu-lite task 534: "Install again" on the page the recovery waits on after a write that
+    # did not finish. The request check as every action's; the lock is fwinstall.sh's, so the CGI
+    # only refuses while it is taken; it starts S90AutoUpdate's "again" and answers with the page.
+    def run_install_again(self, **env):
+        self.mock("S90AutoUpdate", 'echo "S90AutoUpdate $*" >>"$CALL_LOG"; touch "$WAIT_FILE"')
+        script = self.localize((CGI_DIR / "install_again.cgi").read_text(), "install_again.cgi")
+        # after localize, which would rewrite the temp root's own /tmp/ again
+        script.write_text(script.read_text().replace("/etc/init.d/S90AutoUpdate", str(self.root / "bin/S90AutoUpdate")))
+        return subprocess.run(["bash", str(script)],
+                              env=dict(self.env, WAIT_FILE=str(self.root / "tmp/.recoveryWaiting"), **env),
+                              capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+
+    def test_install_again(self):
+        waiting = self.root / "tmp/.recoveryWaiting"
+        # GET and a cross-site POST: refused, nothing started
+        waiting.touch()
+        for env in ({"REQUEST_METHOD": "GET"}, {"HTTP_ORIGIN": "http://evil.example"}):
+            with self.subTest(env=env):
+                result = self.run_install_again(**env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("S90AutoUpdate", self.log.read_text())
+        # nothing waits: refused
+        waiting.unlink()
+        result = self.run_install_again()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no update waits", result.stdout)
+        # another action holds the lock: refused, the waiting stays
+        waiting.touch()
+        self.lock.mkdir()
+        result = self.run_install_again()
+        self.assertIn("currently running", result.stdout)
+        self.assertTrue(waiting.exists())
+        self.lock.rmdir()
+        # waiting: one more attempt, the page refreshes to the recovery's start page
+        result = self.run_install_again()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for _ in range(40):
+            if "S90AutoUpdate again" in self.log.read_text():
+                break
+            time.sleep(0.05)
+        self.assertIn("S90AutoUpdate again", self.log.read_text())
+        self.assertIn('url=/"', result.stdout)
+        self.assertFalse(self.lock.exists())
+
+    def test_index_shows_the_waiting_page(self):
+        index = INDEX.read_text()
+        self.assertIn(". /lib/recovery-waiting.sh", index)
+        page = (RECOVERY / "lib/recovery-waiting.sh").read_text()
+        for form in re.findall(r"<form [^>]*>", page):
+            with self.subTest(form=form):
+                self.assertIn('method="post"', form)
+        self.assertIn("cgi-bin/install_again.cgi", page)
+        self.assertIn("cgi-bin/firmware_update.cgi", page)
+        # ISO-8859-1 like index.cgi: no letter outside ASCII, entities instead
+        self.assertTrue(all(ord(c) < 128 for c in page))
+
 
 if __name__ == "__main__":
     unittest.main()

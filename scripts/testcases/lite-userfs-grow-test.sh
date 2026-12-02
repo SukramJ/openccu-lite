@@ -61,8 +61,11 @@ echo "$fu" | grep -q 'rm -f /usr/local/.recoveryMode' && ok "the recovery marker
 echo "$fu" | grep -q 'rm -f /usr/local/.firmwareUpdate' && ok "the update marker is removed" || bad "finish_update leaves .firmwareUpdate"
 echo "$fu" | grep -q 'mount -o rw,remount /userfs 2>/dev/null || mount -o rw /userfs' && ok "the userfs is mounted again if the update left it unmounted" || bad "no fallback mount in finish_update"
 echo "$fu" | grep -q 'save_install_log' && ok "the log is saved" || bad "finish_update does not save the log"
-[ "$(grep -c '^ *finish_update$' "$S90")" -eq 2 ] && ok "both unattended paths end in finish_update" || bad "finish_update is called $(grep -c '^ *finish_update$' "$S90") times, want 2"
-[ "$(grep -c 'unattended firmware update failed (rc=${FWINSTALL_RC}), rebooting into the normal system' "$S90")" -eq 2 ] && ok "a failure writes its reason into the log on both paths" || bad "the failure reason is not written on both paths"
+# both unattended paths run install_update() (task 534), which ends a refusal in finish_update with
+# its reason in the log; a write that did not finish waits instead (lite-fwinstall-stream-test.sh)
+[ "$(grep -c '^ *install_update "\${\(filename\|FWINSTALL_PARAM\)}"$' "$S90")" -eq 2 ] && ok "both unattended paths run install_update" || bad "install_update is not called from both paths"
+[ "$(grep -c '^ *finish_update$' "$S90")" -eq 1 ] && ok "install_update ends in finish_update" || bad "finish_update is called $(grep -c '^ *finish_update$' "$S90") times, want 1"
+[ "$(grep -c 'unattended firmware update failed (rc=${rc}), rebooting into the normal system' "$S90")" -eq 1 ] && ok "a refusal writes its reason into the log" || bad "the failure reason is not written"
 grep -q '/sbin/reboot' "$S90" && ok "the reboot follows" || bad "no reboot"
 # the failure branch no longer hides the exit code behind 'if !'
 grep -q 'if ! ( set -o pipefail; /bin/fwinstall.sh' "$S90" && bad "fwinstall's exit code is still hidden behind if !" || ok "fwinstall's exit code is kept (FWINSTALL_RC)"

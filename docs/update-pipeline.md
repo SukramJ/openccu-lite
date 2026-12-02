@@ -78,7 +78,8 @@ that was checked, it is read again now, and a `422` of the kinds above means tha
 
 **5. Wait.** The API is unreachable for a few minutes or answers `503`; treat both as "not yet". Poll
 `GET /system-update` every few seconds until it answers again and `running.lite` is the pinned version. On a
-Raspberry Pi 4 the whole install takes about five minutes, on a Raspberry Pi 3 about six; allow 20.
+Raspberry Pi 4 the whole install takes about five minutes, on a Raspberry Pi 3 about six; allow 20. A `503` whose `update` says `"waiting": true` will not end by itself: a partition write did not finish twice, and the
+system waits in its recovery system for a person (its page offers "Install again" and another upload).
 
 **6. Check.** Three minutes after its start the system looks at itself and compares with what it wrote down before the
 reboot: the version, the addons, the radio's identity files (`ids`, `keys`, `hmip_address.conf`, `rfd.conf`),

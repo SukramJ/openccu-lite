@@ -361,6 +361,7 @@ resize_rootfs()
       }'
   }
   _write_sfdisk() {
+    write_begin partitions
     local _nrs=${1} _ust=${2} _usz=${3}
     local _boot_line _root_line _user_line
     if [[ "${LABEL_TYPE}" == "gpt" ]]; then
@@ -537,6 +538,7 @@ EOF
       return 1
     fi
 
+    write_begin userfs
     resize2fs -p "${USER_DEV}" "${TARGET_BLKS}" || { echo "ERROR: (resize2fs userfs)"; return 1; }
     OLD_USER_OFFSET=$((USER_START * SECTOR_SIZE))
     NEW_USER_OFFSET=$((NEW_USER_START * SECTOR_SIZE))
@@ -606,6 +608,36 @@ write_rate()
     if (b + 0 <= 0 || t <= 0) exit
     printf "%.0f bytes in %.1f s (%.2f MB/s), ", b, t, b / t / 1000000
   }' 2>/dev/null
+  return 0
+}
+
+# openccu-lite (task 534): a write that started and did not finish. write_begin <what> leaves
+# /tmp/.fwinstall-writing (the recovery's RAM) right before a command changes a partition or the
+# partition table - the partition's name in it; only the end of a successful run removes it
+# (write_end, in the main body). S90AutoUpdate tells by it a refusal before anything was written
+# (the markers go, the old system boots, as upstream does) from a write cut short, which leaves a
+# partition that is neither the old nor the new one (the system stays in the recovery, one retry,
+# then the recovery's page waits).
+FWINSTALL_WRITING=/tmp/.fwinstall-writing
+write_begin()
+{
+  echo "${1}" >"${FWINSTALL_WRITING}" 2>/dev/null
+  # and the boot loader's marker on the userfs (the recovery's S11MountAll removed it at this
+  # boot): a power cut in the middle of the write comes back to the recovery, which installs
+  # the prepared update again, instead of starting a partition that is half written
+  if [[ ! -e /usr/local/.recoveryMode ]]; then
+    touch /usr/local/.recoveryMode 2>/dev/null && sync
+  fi
+  return 0
+}
+
+write_end()
+{
+  rm -f "${FWINSTALL_WRITING}" 2>/dev/null
+  rm -f /usr/local/.recoveryMode 2>/dev/null
+  # a complete install ends an earlier failure as well (S90AutoUpdate's state; also when the
+  # update that succeeded was uploaded on the recovery's page)
+  rm -f /usr/local/.recoveryWriteFailed /tmp/.recoveryWriteFailed /tmp/.recoveryWaiting 2>/dev/null
   return 0
 }
 
@@ -986,6 +1018,7 @@ fwinstall_stream_rootfs()
   # shellcheck disable=SC2064
   trap "stop_progress; on_exit" EXIT
 
+  write_begin rootfs
   WRITE_START=$(now_cs)
   if ! zip_stream_run "${STREAM_ARCHIVE}" zip_stream_rootfs; then
     echo "ERROR: (dd)<br/>"
@@ -1043,6 +1076,7 @@ fwinstall_stream_bootfs()
   # shellcheck disable=SC2064
   trap "stop_progress; on_exit" EXIT
 
+  write_begin bootfs
   WRITE_START=$(now_cs)
   if ! /bin/dd if="${UPDATEDIR}/bootfs.part" of="${BOOTFS_DEV}" bs=4M conv=fsync status=none; then
     echo "ERROR: (dd)<br/>"
@@ -1093,6 +1127,7 @@ fwinstall_stream_bootfs()
       echo -ne "updating bootloader (U-Boot)... "
     fi
     if [[ "${BOOTFS_START}" == "${BOOTFS_LOOPSTART}" ]] && [[ "${BOOTFS_LOOPSTART}" -gt "${sectors}" ]]; then
+      write_begin bootloader
       /bin/dd if="${UPDATEDIR}/head.bin" of="${BOOTFS_ROOTDEV}" bs=512 count="${sectors}" seek=1 skip=1 conv=fsync status=none
       result=$?
       if [[ ${result} -ne 0 ]]; then
@@ -1769,6 +1804,7 @@ fwinstall()
       trap "stop_progress; on_exit" EXIT
 
       # use dd to write the image file to the boot partition
+      write_begin rootfs
       WRITE_START=$(now_cs)
       if ! /bin/dd if="${ext4_file}" of="${ROOTFS_DEV}" bs=4M conv=fsync status=none; then
         echo "ERROR: (dd)<br/>"
@@ -1889,6 +1925,7 @@ fwinstall()
       trap "stop_progress; on_exit" EXIT
 
       # use dd to write the image file to the boot partition
+      write_begin bootfs
       WRITE_START=$(now_cs)
       if ! /bin/dd if="${vfat_file}" of="${BOOTFS_DEV}" bs=4M conv=fsync status=none; then
         echo "ERROR: (dd)<br/>"
@@ -2050,6 +2087,7 @@ fwinstall()
       trap "stop_progress; on_exit" EXIT
 
       # use dd to write the image file to the boot partition
+      write_begin bootfs
       WRITE_START=$(now_cs)
       if ! /bin/dd if="${BOOTFS_LOOPDEV}" of="${BOOTFS_DEV}" bs=4M conv=fsync status=none; then
         echo "ERROR: (dd)<br/>"
@@ -2099,11 +2137,13 @@ fwinstall()
              [[ "${BOOTFS_PLATFORM}" == "odroid-c2" ]]; then
             # ODroid-C4/N2/C2 has U-Boot in seperate boot sector
             echo -ne "(U-Boot)... "
+            write_begin bootloader
             /bin/dd if="${BOOTFS_LOOPROOTDEV}" of="${BOOTFS_ROOTDEV}" bs=512 count=10239 seek=1 skip=1 conv=fsync status=none
             result=$?
           else
             # x86 with GRUB
             echo -ne "(GRUB)... "
+            write_begin bootloader
             /bin/dd if="${BOOTFS_LOOPROOTDEV}" of="${BOOTFS_ROOTDEV}" bs=512 count=2047 seek=1 skip=1 conv=fsync status=none
             result=$?
           fi
@@ -2195,6 +2235,7 @@ fwinstall()
       trap "stop_progress; on_exit" EXIT
 
       # use dd to write the image file to the boot partition
+      write_begin rootfs
       WRITE_START=$(now_cs)
       if ! /bin/dd if="${ROOTFS_LOOPDEV}" of="${ROOTFS_DEV}" bs=4M conv=fsync status=none; then
         echo "ERROR: (dd)<br/>"
@@ -2288,6 +2329,7 @@ fi
 # run the unattended firmware update
 echo "Starting firmware update (DO NOT INTERRUPT!!!):<br/>"
 fwinstall
+write_end
 echo "Finished firmware update successfully.<br/>"
 
 exit 0

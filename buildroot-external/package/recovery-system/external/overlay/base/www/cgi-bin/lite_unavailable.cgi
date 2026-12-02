@@ -20,7 +20,12 @@
 #                                                   rootfs is written in step 3, the bootfs in step 4
 #              "flashing": "bootfs|rootfs|...",     while a dd writes a partition
 #              "written": bytes, "total": bytes,    the partition's counter, the source's size
-#              "log_bytes": bytes}                  the size of /fwinstall.log, the raw output
+#              "log_bytes": bytes,                  the size of /fwinstall.log, the raw output
+#              "write_failed": {"failures": n,      task 534: a write that started did not finish
+#                               "partition": "rootfs|bootfs|bootloader|partitions|userfs|system"},
+#                                                   (S90AutoUpdate's state): the system is not booted
+#              "waiting": true}                     after the second such failure the recovery waits
+#                                                   on its page instead of rebooting
 #
 # The object is there while an install log or the lock file exists; a recovery entered for
 # anything else (its menu, a restore) answers "recovery": true without it.
@@ -30,13 +35,15 @@
 R="${LITE_STATUS_ROOT:-}"
 LOG="$R/tmp/fwinstall.log"
 LOCK="$R/tmp/.runningFirmwareUpdate"
+FAILED="$R/tmp/.recoveryWriteFailed"
+WAITING="$R/tmp/.recoveryWaiting"
 
 num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; [ "${#1}" -le 18 ]; }
 
 update_json() {
   running=false
   [ -f "$LOCK" ] && running=true
-  [ -f "$LOG" ] || [ "$running" = true ] || return 0
+  [ -f "$LOG" ] || [ "$running" = true ] || [ -f "$WAITING" ] || return 0
   log_bytes=0
   [ -f "$LOG" ] && log_bytes=$(wc -c <"$LOG" 2>/dev/null | tr -dc 0-9)
   num "$log_bytes" || log_bytes=0
@@ -54,7 +61,9 @@ update_json() {
     }
     END { printf "%s %s %d %d %d %s %d\n", (n == "" ? "-" : n), (m == "" ? "-" : m), started, done, failed, (fl == "" ? "-" : fl), stream }' 2>/dev/null )
   n=${1:--}; m=${2:--}; started=${3:-0}; finished=${4:-0}; failed=${5:-0}; fl=${6:--}; stream=${7:-0}
-  if [ "$failed" = 1 ]; then phase=failed
+  waiting=false
+  [ -f "$WAITING" ] && [ "$running" = false ] && waiting=true
+  if [ "$failed" = 1 ] || [ "$waiting" = true ]; then phase=failed
   elif [ "$finished" = 1 ]; then phase="done"
   elif [ "$m" = 5 ]; then phase=install
   elif [ "$m" = 6 ] || [ "$started" = 1 ]; then phase=prepare
@@ -99,6 +108,16 @@ update_json() {
       break
     done
   fi
+  # task 534: S90AutoUpdate's state after a write that did not finish - numbers and a fixed word only
+  if [ -f "$FAILED" ]; then
+    wf=$(sed -n 's/^failures=//p' "$FAILED" 2>/dev/null | head -n 1)
+    wp=$(sed -n 's/^partition=//p' "$FAILED" 2>/dev/null | head -n 1)
+    case "$wp" in rootfs|bootfs|bootloader|partitions|userfs) ;; *) wp=system ;; esac
+    if num "$wf" && [ "$wf" -ge 1 ] && [ "$wf" -le 99 ]; then
+      out="$out,\"write_failed\":{\"failures\":$wf,\"partition\":\"$wp\"}"
+    fi
+  fi
+  [ "$waiting" = true ] && out="$out,\"waiting\":true"
   printf ',"update":{%s,"log_bytes":%s}' "$out" "$log_bytes"
 }
 

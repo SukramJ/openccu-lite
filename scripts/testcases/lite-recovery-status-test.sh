@@ -127,6 +127,22 @@ check "done, the lock gone" 'u["phase"] == "done" and u["running"] is False and 
 fresh; printf '%s\nERROR: unattended firmware update failed (rc=1), rebooting into the normal system<br/>\n' "$LOG_PREPARE" >"$W/r/tmp/fwinstall.log"; cgi
 check "failed" 'u["phase"] == "failed" and u["running"] is False'
 
+# task 534: a write that did not finish - the retry runs, then the recovery waits on its page
+fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; printf 'failures=1\npartition=rootfs\nerror=ERROR: (dd)\n' >"$W/r/tmp/.recoveryWriteFailed"
+printf 'Second attempt after a write that did not finish:<br/>\n%s' "$LOG_PREPARE" >"$W/r/tmp/fwinstall.log"; cgi
+check "a write cut short, the second attempt runs" 'u["phase"] == "prepare" and u["running"] is True and u["write_failed"] == {"failures": 1, "partition": "rootfs"} and "waiting" not in u'
+fresh; printf 'failures=2\npartition=bootfs\nerror=x\n' >"$W/r/tmp/.recoveryWriteFailed"; : >"$W/r/tmp/.recoveryWaiting"
+printf '%s\nERROR: the update stopped while writing bootfs (rc=1): the system stays in its recovery system<br/>\n' "$LOG_PREPARE" >"$W/r/tmp/fwinstall.log"; cgi
+check "a write failed twice: failed, waiting" 'u["phase"] == "failed" and u["running"] is False and u["waiting"] is True and u["write_failed"] == {"failures": 2, "partition": "bootfs"}'
+fresh; printf 'failures=2\npartition=rootfs\n' >"$W/r/tmp/.recoveryWriteFailed"; : >"$W/r/tmp/.recoveryWaiting"; cgi
+check "waiting after a boot, no log: the object is there" 'u["phase"] == "failed" and u["waiting"] is True and u["log_bytes"] == 0'
+fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; : >"$W/r/tmp/.recoveryWaiting"; printf 'failures=2\npartition=rootfs\n' >"$W/r/tmp/.recoveryWriteFailed"; printf '[1/5] x' >"$W/r/tmp/fwinstall.log"; cgi
+check "an attempt started on the page: running, not waiting" 'u["running"] is True and "waiting" not in u and u["phase"] == "install"'
+fresh; printf 'failures="},{\npartition=r"o</script>\n' >"$W/r/tmp/.recoveryWriteFailed"; printf 'x' >"$W/r/tmp/fwinstall.log"; cgi
+check "a state file of garbage: no write_failed, valid JSON" '"write_failed" not in u'
+fresh; printf 'failures=3\npartition=r"o\n' >"$W/r/tmp/.recoveryWriteFailed"; printf 'x' >"$W/r/tmp/fwinstall.log"; cgi
+check "an unknown partition word becomes system" 'u["write_failed"] == {"failures": 3, "partition": "system"}'
+
 # --- garbage ----------------------------------------------------------------------------------
 fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; head -c 20000 /dev/urandom >"$W/r/tmp/fwinstall.log"; printf '\n[2/6] x' >>"$W/r/tmp/fwinstall.log"; cgi
 check "a binary log: still JSON" 'u["running"] is True and u["phase"] in ("prepare", "starting")'

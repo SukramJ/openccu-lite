@@ -82,7 +82,9 @@ nicht neu gestartet wurde.
 **5. Warten.** Die API ist einige Minuten nicht erreichbar oder antwortet mit `503`; beides heißt „noch nicht“.
 `GET /system-update` alle paar Sekunden abfragen, bis es wieder antwortet und `running.lite` die festgelegte Version
 ist. Auf einem Raspberry Pi 4 dauert die ganze Installation etwa fünf Minuten, auf einem Raspberry Pi 3 etwa sechs;
-20 Minuten einplanen.
+20 Minuten einplanen. Ein `503`, dessen `update` `"waiting": true` meldet, endet nicht von selbst: Das Schreiben einer Partition wurde
+zweimal nicht beendet, und das System wartet im Recovery-System auf einen Menschen (dessen Seite bietet „Erneut
+installieren“ und das Hochladen einer anderen Datei).
 
 **6. Prüfen.** Drei Minuten nach seinem Start sieht das System sich selbst an und vergleicht mit dem, was es vor dem
 Neustart notiert hat: die Version, die Addons, die Dateien der Funk-Identität (`ids`, `keys`, `hmip_address.conf`,

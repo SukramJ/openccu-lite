@@ -51,12 +51,177 @@ finish_update() {
   mount -o rw,remount /userfs 2>/dev/null || mount -o rw /userfs 2>/dev/null
   rm -f /usr/local/.recoveryMode
   rm -f /usr/local/.firmwareUpdate
+  rm -f "${FAILED_KEPT}" "${FAILED_TMP}" "${WAITING}"
   save_install_log
   mount -o ro,remount /userfs
 }
 
+# openccu-lite (task 534): a write that started and did not finish. fwinstall.sh leaves
+# /tmp/.fwinstall-writing from the first command that changes a partition until it has
+# finished; a run that fails with it there has left a partition that is neither the old nor
+# the new one, and the system must not boot it. The recovery then keeps its markers, tries
+# once more in the same boot (no reboot: a boot partition cut short may not start the
+# recovery again), and after that waits on its page (index.cgi) - never a loop on a card
+# that cannot be written. The state: failures=<n>, partition=<name>, error=<the last ERROR
+# line>, in /tmp for the page and the status CGI, and on the userfs so that a boot while it
+# waits starts no attempt by itself. A refusal before any write keeps upstream's way: the
+# markers go and the old system boots.
+WRITING=/tmp/.fwinstall-writing
+FAILED_TMP=/tmp/.recoveryWriteFailed
+FAILED_KEPT=/usr/local/.recoveryWriteFailed
+WAITING=/tmp/.recoveryWaiting
+
+# how often a run failed after its write had started (0 when it never did)
+write_failures() {
+  local n=""
+  n=$(sed -n 's/^failures=\([0-9][0-9]*\)$/\1/p' "${FAILED_TMP}" 2>/dev/null | head -n 1)
+  [[ -n "${n}" ]] || n=$(sed -n 's/^failures=\([0-9][0-9]*\)$/\1/p' "${FAILED_KEPT}" 2>/dev/null | head -n 1)
+  echo "${n:-0}"
+}
+
+# the run that just failed stopped in a write - or one before it in this boot or an earlier one
+# did, so that the partition is still incomplete whatever this run did
+write_cut_short() {
+  [[ -f "${WRITING}" ]] || [[ "$(write_failures)" -gt 0 ]]
+}
+
+# record_write_failure: one more failed write, in /tmp and (best effort) on the userfs
+record_write_failure() {
+  local n part err
+  n=$(($(write_failures) + 1))
+  part=$(tr -cd 'a-z' <"${WRITING}" 2>/dev/null)
+  [[ -n "${part}" ]] || part=$(sed -n 's/^partition=\([a-z]*\)$/\1/p' "${FAILED_TMP}" "${FAILED_KEPT}" 2>/dev/null | head -n 1)
+  # the last ERROR line from its word on (fwinstall's progress dots before it say nothing)
+  err=$(grep 'ERROR' /tmp/fwinstall.log 2>/dev/null | tail -n 1 | sed 's/<[^>]*>//g; s/^.*ERROR/ERROR/' | tr -cd 'A-Za-z0-9 ._:()/=!,+-' | cut -c1-200)
+  printf 'failures=%s\npartition=%s\nerror=%s\n' "${n}" "${part:-system}" "${err}" >"${FAILED_TMP}"
+  mount -o rw,remount /userfs 2>/dev/null || mount -o rw /userfs 2>/dev/null
+  cp "${FAILED_TMP}" "${FAILED_KEPT}" 2>/dev/null
+  sync 2>/dev/null
+  return 0
+}
+
+# update_param: the argument fwinstall.sh takes for the update the link names (empty for a
+# prepared directory, the file for an archive), in FWINSTALL_PARAM; 1 when the link is no update
+update_param() {
+  FWINSTALL_PARAM=""
+  # if .firmwareUpdate is a link to a directory we check
+  # if this directory only contains a single tar/gz file
+  # and if so we use that as an option to fwinstall.sh
+  if [[ -d /usr/local/.firmwareUpdate ]]; then
+    # if only one compressed file is present,
+    # run fwinstall.sh with filename to make it extract the file
+    # shellcheck disable=SC2012
+    if [[ "$(ls -1 /usr/local/.firmwareUpdate | wc -l)" -eq 1 ]]; then
+      # read link to avoid circular reference
+      FILEPATH="$(readlink -f /usr/local/.firmwareUpdate)/$(ls -1 /usr/local/.firmwareUpdate)"
+      if file -b "${FILEPATH}" | grep -E -q "(gzip compressed|tar archive)"; then
+        echo "Found compressed update file ${FILEPATH}"
+        FWINSTALL_PARAM=${FILEPATH}
+      fi
+    fi
+  elif [[ -f /usr/local/.firmwareUpdate ]]; then
+    # .firmwareUpdate is a link to a file so we use that as a sole option
+    # to fwinstall.sh to let it extract it before using it.
+    FWINSTALL_PARAM=$(readlink -f /usr/local/.firmwareUpdate)
+  else
+    return 1
+  fi
+  return 0
+}
+
+# run_fwinstall <argument> [first line]: one unattended run, its output in /tmp/fwinstall.log
+run_fwinstall() {
+  local rc
+  ( set -o pipefail; { [[ -z "${2}" ]] || echo "${2}"; /bin/fwinstall.sh "${1}" 2>&1; } | tee /tmp/fwinstall.log )
+  rc=$?
+  cat /tmp/fwinstall*.pid 2>/dev/null | xargs kill 2>/dev/null
+  return ${rc}
+}
+
+# wait_on_page: the update could not be written - the markers stay, nothing reboots, the
+# recovery's page says what happened and offers the next step; the userfs read-write so that
+# another update file can be uploaded there
+wait_on_page() {
+  echo "the update could not be written (attempts: $(write_failures)): waiting on the recovery's page"
+  echo "The update could not be written: the system waits in its recovery system.<br/>" >>/tmp/fwinstall.log
+  mount -o rw,remount /userfs 2>/dev/null || mount -o rw /userfs 2>/dev/null
+  # the boot loader's marker (S11MountAll removed it at this boot): any restart from here -
+  # the menu's reboot, a power cycle - comes back to the recovery, not to the half-written system
+  touch /usr/local/.recoveryMode 2>/dev/null
+  save_install_log
+  sync 2>/dev/null
+  touch "${WAITING}"
+}
+
+# install_update <argument>: the unattended update and what follows it - the new system
+# (reboot), the old one after a refusal (reboot), or after a write cut short one more attempt
+# and then the recovery's page. Returns only when it waits.
+install_update() {
+  local rc
+  rm -f "${WAITING}"
+  mount -o rw,remount /userfs
+  run_fwinstall "${1}" "${2:-}"
+  rc=$?
+  if [[ ${rc} -ne 0 ]] && write_cut_short; then
+    record_write_failure
+    if [[ "$(write_failures)" -lt 2 ]]; then
+      echo "ERROR: the update stopped while writing $(sed -n 's/^partition=//p' "${FAILED_TMP}") (rc=${rc}): a second attempt follows<br/>" >>/tmp/fwinstall.log
+      save_install_log
+      echo "write cut short, a second attempt"
+      update_param || true
+      run_fwinstall "${FWINSTALL_PARAM}" "Second attempt after a write that did not finish:<br/>"
+      rc=$?
+      if [[ ${rc} -ne 0 ]]; then
+        record_write_failure
+      fi
+    fi
+    if [[ ${rc} -ne 0 ]]; then
+      echo "ERROR: the update stopped while writing $(sed -n 's/^partition=//p' "${FAILED_TMP}") (rc=${rc}): the system stays in its recovery system<br/>" >>/tmp/fwinstall.log
+      wait_on_page
+      return 0
+    fi
+  fi
+  if [[ ${rc} -ne 0 ]]; then
+    # refused before anything was written: clean up pending update markers
+    # and reboot into normal mode
+    echo "ERROR!, rebooting"
+    echo "ERROR: unattended firmware update failed (rc=${rc}), rebooting into the normal system<br/>" >>/tmp/fwinstall.log
+  else
+    # firmware update succeeded, lets reboot!
+    echo "OK, rebooting"
+  fi
+
+  # firmware update done, lets reboot!
+  finish_update
+
+  # reboot and exit
+  /sbin/reboot
+  exit 1
+}
+
+# the recovery's "Install again" (install_again.cgi): one more attempt after the waiting page
+again() {
+  [[ -f "${FAILED_TMP}" ]] || [[ -f "${FAILED_KEPT}" ]] || { echo "no failed write to retry"; return 1; }
+  if ! update_param; then
+    echo "ERROR: no update to install again<br/>" >/tmp/fwinstall.log
+    wait_on_page
+    return 1
+  fi
+  install_update "${FWINSTALL_PARAM}" "Another attempt, started on the recovery's page:<br/>"
+}
+
 start() {
   echo -n "Checking for Auto-Update Jobs: "
+
+  # task 534: a write failed twice before this boot - no attempt by itself, the page waits
+  if [[ "$(write_failures)" -ge 2 ]]; then
+    cp "${FAILED_KEPT}" "${FAILED_TMP}" 2>/dev/null
+    echo "The update could not be written before ($(write_failures) attempts).<br/>" >/tmp/fwinstall.log
+    wait_on_page
+    return 0
+  fi
+  # one failed write before this boot (it stopped during the retry): its state for the page
+  [[ -f "${FAILED_KEPT}" ]] && cp "${FAILED_KEPT}" "${FAILED_TMP}" 2>/dev/null
 
   # check if there is something mounted at /media/usbX
   USB_DIR=$(mount | grep "/media/usb" | cut -f3 -d" ")
@@ -74,26 +239,9 @@ start() {
       mount -o rw,remount /userfs
       filename=$(mktemp -p /usr/local/tmp)
       if cp -a "${USB_DIR}/ccu-update.bin" "${filename}"; then
-        # run unattended firmware update
-        ( set -o pipefail; /bin/fwinstall.sh "${filename}" 2>&1 | tee /tmp/fwinstall.log )
-        FWINSTALL_RC=$?
-        cat /tmp/fwinstall*.pid | xargs kill 2>/dev/null
-        if [[ ${FWINSTALL_RC} -ne 0 ]]; then
-          # firmware update failed, clean up pending update markers
-          # and reboot into normal mode
-          echo "ERROR!, rebooting"
-          echo "ERROR: unattended firmware update failed (rc=${FWINSTALL_RC}), rebooting into the normal system<br/>" >>/tmp/fwinstall.log
-        else
-          # firmware update succeeded, lets reboot!
-          echo "OK, rebooting"
-        fi
-
-        # firmware update done, lets reboot!
-        finish_update
-
-        # reboot and exit
-        /sbin/reboot
-        exit 1
+        # run unattended firmware update (returns only when it waits on the page)
+        install_update "${filename}"
+        return 0
       else
         echo "ERROR: copy failed"
       fi
@@ -105,28 +253,13 @@ start() {
   if [[ -L /usr/local/.firmwareUpdate ]]; then
     echo "found waiting firmware update... "
 
-    FWINSTALL_PARAM=""
-
-    # if .firmwareUpdate is a link to a directory we check
-    # if this directory only contains a single tar/gz file
-    # and if so we use that as an option to fwinstall.sh
-    if [[ -d /usr/local/.firmwareUpdate ]]; then
-      # if only one compressed file is present,
-      # run fwinstall.sh with filename to make it extract the file
-      # shellcheck disable=SC2012
-      if [[ "$(ls -1 /usr/local/.firmwareUpdate | wc -l)" -eq 1 ]]; then
-        # read link to avoid circular reference
-        FILEPATH="$(readlink -f /usr/local/.firmwareUpdate)/$(ls -1 /usr/local/.firmwareUpdate)"
-        if file -b "${FILEPATH}" | grep -E -q "(gzip compressed|tar archive)"; then
-          echo "Found compressed update file ${FILEPATH}"
-          FWINSTALL_PARAM=${FILEPATH}
-        fi
+    if ! update_param; then
+      # task 534: after a failed write the partition is incomplete whatever the link says
+      if write_cut_short; then
+        echo "ERROR: the update to write again is gone<br/>" >/tmp/fwinstall.log
+        wait_on_page
+        return 0
       fi
-    elif [[ -f /usr/local/.firmwareUpdate ]]; then
-      # .firmwareUpdate is a link to a file so we use that as a sole option
-      # to fwinstall.sh to let it extract it before using it.
-      FWINSTALL_PARAM=$(readlink -f /usr/local/.firmwareUpdate)
-    else
       echo "ERROR: invalid firmware update, rebooting"
 
       # remove .firmwareUpdate link and reboot
@@ -139,27 +272,10 @@ start() {
 
     # run unattended firmware update
     # (remount userfs in rw mode so that
-    #  fwinstall.sh can extract data if necessary)
-    mount -o rw,remount /userfs
-    ( set -o pipefail; /bin/fwinstall.sh "${FWINSTALL_PARAM}" 2>&1 | tee /tmp/fwinstall.log )
-    FWINSTALL_RC=$?
-    cat /tmp/fwinstall*.pid | xargs kill 2>/dev/null
-    if [[ ${FWINSTALL_RC} -ne 0 ]]; then
-      # firmware update failed, clean up pending update markers
-      # and reboot into normal mode
-      echo "ERROR!, rebooting"
-      echo "ERROR: unattended firmware update failed (rc=${FWINSTALL_RC}), rebooting into the normal system<br/>" >>/tmp/fwinstall.log
-    else
-      # firmware update succeeded, lets reboot!
-      echo "OK, rebooting"
-    fi
-
-    # firmware update done, lets reboot!
-    finish_update
-
-    # reboot and exit
-    /sbin/reboot
-    exit 1
+    #  fwinstall.sh can extract data if necessary);
+    # returns only when it waits on the page
+    install_update "${FWINSTALL_PARAM}"
+    return 0
   else
     echo "not found, OK"
   fi
@@ -184,8 +300,11 @@ case "$1" in
   restart|reload)
     restart
   ;;
+  again)
+    again
+  ;;
   *)
-    echo "Usage: $0 {start|stop|restart}"
+    echo "Usage: $0 {start|stop|restart|again}"
     exit 1
 esac
 

@@ -61,11 +61,15 @@ out=$(run_fn); [ "$out" = "rc=0" ] && ok "unwritable target: exit 0 all the same
 rm -f "$T/userfs/var"
 
 # --- the call sites -------------------------------------------------------------------------------
-# both unattended paths (USB and staged update) end in finish_update(), which calls it once
+# both unattended paths (USB and staged update) run install_update(), which ends in
+# finish_update() - or, after a write that did not finish (task 534), keeps the log before its
+# retry and in wait_on_page(), which does not reboot
+n=$(grep -c '^ *install_update "\${\(filename\|FWINSTALL_PARAM\)}"$' "$S90")
+[ "$n" -eq 2 ] && ok "both unattended paths run install_update (USB and staged update)" || bad "install_update is called $n times from the two paths, want 2"
 n=$(grep -c '^ *finish_update$' "$S90")
-[ "$n" -eq 2 ] && ok "finish_update is called twice (USB and staged update)" || bad "finish_update is called $n times, want 2"
+[ "$n" -eq 1 ] && ok "finish_update is called once, in install_update" || bad "finish_update is called $n times, want 1"
 n=$(grep -c '^ *save_install_log$' "$S90")
-[ "$n" -eq 1 ] && ok "save_install_log is called once, in finish_update" || bad "save_install_log is called $n times, want 1"
+[ "$n" -eq 3 ] && ok "save_install_log is called in finish_update, before the retry and in wait_on_page" || bad "save_install_log is called $n times, want 3"
 # the call sits between the markers' removal and the userfs remount to read-only
 awk '
   /rm -f \/usr\/local\/.firmwareUpdate$/ { want=1; next }
