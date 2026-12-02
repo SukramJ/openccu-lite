@@ -85,7 +85,8 @@ ist. Auf einem Raspberry Pi 4 dauert die ganze Installation etwa fünf Minuten, 
 20 Minuten einplanen.
 
 **6. Prüfen.** Drei Minuten nach seinem Start sieht das System sich selbst an und vergleicht mit dem, was es vor dem
-Neustart notiert hat: die Version, die Addons, die Konfigurationsdateien, die Dienste. `GET /system-update` liefert das
+Neustart notiert hat: die Version, die Addons, die Dateien der Funk-Identität (`ids`, `keys`, `hmip_address.conf`,
+`rfd.conf`), die Dienste. `GET /system-update` liefert das
 Ergebnis als `health.latest` - `{"ok": true, "to": "<Version>", "problems": []}` nach einem sauberen Update, sonst die
 `problems` (`version`: das Update wurde nicht installiert) - und `health.pending` ist `true`, bis die Prüfung gelaufen
 ist. Eine Pipeline, die auf `health.pending == false` wartet und dann `health.latest.ok` verlangt, hat dieselbe Antwort,
