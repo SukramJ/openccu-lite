@@ -108,6 +108,19 @@ mkdir -p "$W/r/tmp/img"; head -c 4096 /dev/zero >"$W/r/tmp/img/rootfs.ext4"
 dd_proc 914 if=/tmp/img/rootfs.ext4 of=/dev/mmcblk0p2 bs=4M conv=fsync status=none; part mmcblk0p2 4 4194304; cgi
 check "a dd from an image file: its size is the total" 'u["total"] == 4096 and u["written"] == 2048 and u["flashing"] == "mmcblk0p2"'
 
+# task 530: the image streamed from the archive - the rootfs is written in step 3 by a dd that has
+# no if= (it reads the pipe) after one that skips to the partition (of=/dev/null), busybox's argv
+fresh; : >"$W/r/tmp/.runningFirmwareUpdate"
+printf '%s OK<br/>\n[5/6] Verifying uploaded data.....OK (sha256sum, streamed), DONE<br>\n[6/6] Preparing firmware update... OK, DONE<br/>\n[1/5] Validate update directory... OK<br/>\n[2/5] Checking update_script... no update_script, OK<br/>\n[3/5] Checking for rootfs filesystem images... found (x.img, from the archive), flashing rootfs....' "$LOG_PREPARE" >"$W/r/tmp/fwinstall.log"
+dd_proc 930 bs 1M count 257 iflag fullblock of /dev/null status none
+dd_proc 931 bs 1M count 2048 iflag fullblock of /dev/mmcblk0p2 conv fsync status none; part mmcblk0p2 1048576 4194304; cgi
+check "a streamed rootfs (dd without if=): step 3 of 5, the partition's size is the total" 'u["phase"] == "install" and u["step"] == 3 and u["steps"] == 5 and u["flashing"] == "rootfs" and u["written"] == 1048576 * 512 and u["total"] == 4194304 * 512'
+check "and the object says that the image is streamed" 'u.get("stream") is True'
+fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; printf '[4/6] Preparing uploaded data... zip identified, x.img is read from the archive, ' >"$W/r/tmp/fwinstall.log"; cgi
+check "stream is known from fwprepare's step 4 on" 'u["phase"] == "prepare" and u["step"] == 4 and u.get("stream") is True'
+fresh; : >"$W/r/tmp/.runningFirmwareUpdate"; printf '%s' "$LOG_INSTALL" >"$W/r/tmp/fwinstall.log"; cgi
+check "an unpacked update has no stream field" '"stream" not in u'
+
 fresh; printf '%sflashing bootfs..268435456 bytes in 21.3 s (12.60 MB/s), OK, flashing rootfs..1073741824 bytes in 80.0 s (13.42 MB/s), OK, DONE<br/>\nFinished firmware update successfully.<br/>\n' "$LOG_INSTALL" >"$W/r/tmp/fwinstall.log"; cgi
 check "done, the lock gone" 'u["phase"] == "done" and u["running"] is False and "flashing" not in u'
 

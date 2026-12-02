@@ -171,6 +171,8 @@ jobs:
         run: sh scripts/testcases/lite-userfs-grow-test.sh
       - name: The recovery's update runs no storage benchmark and logs the write rate
         run: sh scripts/testcases/lite-fwinstall-steps-test.sh
+      - name: The recovery installs a release zip from the archive, without unpacking it (a loop device in a privileged container)
+        run: sh scripts/testcases/lite-fwinstall-stream-test.sh
       - name: The recovery removes an upload that fwprepare refused (fwinstall.sh in a container)
         run: sh scripts/testcases/lite-fwprepare-cleanup-test.sh
       - name: The recovery answers 503 on the API and the addons, HTTPS never costs port 80 (lighttpd in a container)

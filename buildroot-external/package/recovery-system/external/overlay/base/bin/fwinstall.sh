@@ -609,6 +609,506 @@ write_rate()
   return 0
 }
 
+# openccu-lite (task 530): a release zip is installed from the archive itself.
+#
+# Upstream unpacks the zip beside itself on the userfs (the image is eight times the
+# archive: 2.4 GB written and read back for a 300 MB download), checks the unpacked
+# image's sha256 and writes the partitions from it. Here the image is never unpacked:
+#
+#   fwprepare  reads the image's partition table through "unzip -p" (zip_stream_probe),
+#              then streams the whole image once without writing a partition
+#              (zip_stream_verify): its sha256 must be the one the archive carries, and
+#              on the way the bytes before the boot partition and the boot partition
+#              itself are kept (head.bin, bootfs.part - 257 MiB instead of 2.4 GB), so
+#              that the image's PLATFORM can be read from a mounted filesystem as before;
+#   fwinstall  streams the image a second time, straight into the rootfs partition
+#              (fwinstall_stream_rootfs), compares the stream's sha256 again, and only
+#              then writes the boot partition from the kept copy (fwinstall_stream_bootfs).
+#
+# Nothing is written before the whole image has matched its checksum once - what
+# upstream's order guarantees too. The rootfs comes first on purpose: the recovery lives
+# on the boot partition, so a write of the rootfs that is cut short meets the recovery
+# that started it at the next boot, and that one knows this directory (S90AutoUpdate
+# runs fwinstall on it again). The archive stays on the userfs for that retry; the
+# system that boots next empties /usr/local/tmp.
+#
+# Only for a zip of the release's shape: one *.img, its *.img.sha256, an MBR whose first
+# partition is FAT and whose second is Linux, both whole MiB in size (genimage puts the
+# boot partition at sector 1, so the starts are sectors, not MiB). Anything else goes
+# upstream's way below, unchanged.
+STREAM_ENV="stream.env"
+STREAM_MIB=1048576
+
+# mbr_part <mbr file> <1..4>: "<type> <start bytes> <size bytes>" of a primary partition
+mbr_part()
+{
+  local off=$((446 + 16 * (${2} - 1))) type="" lba=""
+  type=$(hexdump -v -s $((off + 4)) -n 1 -e '1/1 "%u"' "${1}" 2>/dev/null)
+  lba=$(hexdump -v -s $((off + 8)) -n 8 -e '2/4 "%u " "\n"' "${1}" 2>/dev/null)
+  case "${type}${lba}" in
+    *[!0-9\ ]*|'') return 1 ;;
+  esac
+  # shellcheck disable=SC2086
+  set -- ${type} ${lba}
+  [[ "$#" -eq 3 ]] || return 1
+  echo "${1} $((${2} * 512)) $((${3} * 512))"
+  return 0
+}
+
+# zip_stream_probe <zip>: 0 when the zip can be installed without unpacking it; then
+# STREAM_MEMBER, STREAM_SIZE, STREAM_SHA256 and STREAM_{BOOT,ROOT}_{START,SIZE} are set.
+# Reads only; 1 for everything it does not know for certain.
+zip_stream_probe()
+{
+  local zip="${1}" list="" sig="" p="" mbr="/tmp/fwstream.mbr"
+  STREAM_MEMBER=""
+  STREAM_SIZE=""
+  STREAM_SHA256=""
+  STREAM_BOOT_START=""
+  STREAM_BOOT_SIZE=""
+  STREAM_ROOT_START=""
+  STREAM_ROOT_SIZE=""
+
+  # the description fwinstall reads back takes plain paths only
+  case "${zip}" in
+    *[!A-Za-z0-9._+/-]*|'') return 1 ;;
+  esac
+
+  # exactly one image, plainly named
+  list=$(/usr/bin/unzip -l "${zip}" 2>/dev/null | awk 'NF == 4 && $1 ~ /^[0-9]+$/ && $4 ~ /^[A-Za-z0-9][A-Za-z0-9._+-]*\.img$/ { print $1 " " $4 }')
+  [[ "$(echo "${list}" | grep -c .)" -eq 1 ]] || return 1
+  STREAM_SIZE=${list%% *}
+  STREAM_MEMBER=${list#* }
+
+  # with its checksum beside it
+  STREAM_SHA256=$(/usr/bin/unzip -p "${zip}" "${STREAM_MEMBER}.sha256" 2>/dev/null | awk 'NR == 1 { print tolower($1) }')
+  case "${STREAM_SHA256}" in
+    *[!0-9a-f]*|'') return 1 ;;
+  esac
+  [[ "${#STREAM_SHA256}" -eq 64 ]] || return 1
+
+  # the image's partition table: its first sector
+  rm -f "${mbr}"
+  /usr/bin/unzip -p "${zip}" "${STREAM_MEMBER}" 2>/dev/null | /bin/dd bs=512 count=1 iflag=fullblock of="${mbr}" status=none 2>/dev/null
+  if [[ "$(stat -c%s "${mbr}" 2>/dev/null)" != "512" ]]; then
+    rm -f "${mbr}"
+    return 1
+  fi
+  sig=$(hexdump -v -s 510 -n 2 -e '2/1 "%02x"' "${mbr}" 2>/dev/null)
+  p=$(mbr_part "${mbr}" 1) || p=""
+  # shellcheck disable=SC2086
+  set -- ${p}
+  local t1="${1:-}"
+  STREAM_BOOT_START="${2:-}"
+  STREAM_BOOT_SIZE="${3:-}"
+  p=$(mbr_part "${mbr}" 2) || p=""
+  # shellcheck disable=SC2086
+  set -- ${p}
+  local t2="${1:-}"
+  STREAM_ROOT_START="${2:-}"
+  STREAM_ROOT_SIZE="${3:-}"
+  rm -f "${mbr}"
+
+  [[ "${sig}" = "55aa" ]] || return 1
+  # FAT (0x0b, 0x0c, 0x0e) first, Linux (0x83) second
+  case "${t1}" in
+    11|12|14) ;;
+    *) return 1 ;;
+  esac
+  [[ "${t2}" = "131" ]] || return 1
+  for p in "${STREAM_BOOT_START}" "${STREAM_BOOT_SIZE}" "${STREAM_ROOT_START}" "${STREAM_ROOT_SIZE}"; do
+    case "${p}" in
+      *[!0-9]*|'') return 1 ;;
+    esac
+    [[ "${p}" -gt 0 ]] || return 1
+  done
+  # the partitions are read from the stream in MiB blocks
+  [[ $((STREAM_BOOT_SIZE % STREAM_MIB)) -eq 0 ]] && [[ $((STREAM_ROOT_SIZE % STREAM_MIB)) -eq 0 ]] || return 1
+  # what is kept before the boot partition (the boot loader's sectors on some boards) stays small
+  [[ "${STREAM_BOOT_START}" -le $((64 * STREAM_MIB)) ]] || return 1
+  [[ $((STREAM_BOOT_START + STREAM_BOOT_SIZE)) -le "${STREAM_ROOT_START}" ]] || return 1
+  [[ $((STREAM_ROOT_START + STREAM_ROOT_SIZE)) -le "${STREAM_SIZE}" ]] || return 1
+  return 0
+}
+
+# zip_stream_run <zip> <consumer>: the image from the archive into the consumer's stdin,
+# its sha256 into STREAM_GOT. The copy for sha256sum leaves through fd 3 (the group's
+# stdout), so there is no fifo and no process in the background; pipefail makes unzip's
+# own failure (a CRC error, a short read) and the consumer's count.
+zip_stream_run()
+{
+  local zip="${1}" consumer="${2}" out=""
+  STREAM_GOT=""
+  out=$(
+    set -o pipefail
+    { /usr/bin/unzip -p "${zip}" "${STREAM_MEMBER}" 2>/dev/null | tee /proc/self/fd/3 | "${consumer}" >/dev/null; } 3>&1 | /usr/bin/sha256sum
+  ) || return 1
+  STREAM_GOT=${out%% *}
+  [[ "${#STREAM_GOT}" -eq 64 ]] || return 1
+  return 0
+}
+
+# the consumers: dd with iflag=fullblock reads exactly count blocks from the pipe, so
+# each one takes its part of the image and leaves the rest to the next; cat reads the
+# stream to its end (the image's userfs part), which sha256sum needs.
+# stream_take <bytes> <file>: that many bytes of stdin (a multiple of 512) into the file -
+# whole MiB first, the remaining sectors after them
+stream_take()
+{
+  local q=$((${1} / STREAM_MIB)) r=$(((${1} % STREAM_MIB) / 512))
+  : >"${2}" || return 1
+  if [[ "${q}" -gt 0 ]]; then
+    /bin/dd bs=1M count="${q}" iflag=fullblock status=none >>"${2}" || return 1
+  fi
+  if [[ "${r}" -gt 0 ]]; then
+    /bin/dd bs=512 count="${r}" iflag=fullblock status=none >>"${2}" || return 1
+  fi
+  return 0
+}
+
+zip_stream_carve()
+{
+  stream_take "${STREAM_BOOT_START}" "${STREAM_DIR}/head.bin" &&
+  /bin/dd bs=1M count=$((STREAM_BOOT_SIZE / STREAM_MIB)) iflag=fullblock of="${STREAM_DIR}/bootfs.part" conv=fsync status=none &&
+  cat >/dev/null
+}
+
+zip_stream_rootfs()
+{
+  stream_take "${STREAM_ROOT_START}" /dev/null &&
+  /bin/dd bs=1M count=$((STREAM_ROOT_SIZE / STREAM_MIB)) iflag=fullblock of="${ROOTFS_DEV}" conv=fsync status=none &&
+  cat >/dev/null
+}
+
+# image_platform <filesystem image or device>: the PLATFORM of the VERSION file in it
+image_platform()
+{
+  local platform=""
+  mount -o ro,loop "${1}" /mnt 2>/dev/null || return 1
+  platform=$(grep PLATFORM= /mnt/VERSION 2>/dev/null | cut -d= -f2)
+  umount -f /mnt || return 1
+  [[ -n "${platform}" ]] || return 1
+  echo "${platform}"
+  return 0
+}
+
+# zip_stream_prepare <zip>: fwprepare's part before anything is read at length - the
+# partitions the image brings against the card's (the rootfs is resized as upstream
+# does for an unpacked image, the boot partition must fit), and the space for what is kept
+zip_stream_prepare()
+{
+  local cur="" need=0
+
+  BOOTFS_DEV=$(/sbin/blkid --label bootfs 2>/dev/null || true)
+  if [[ -n "${BOOTFS_DEV}" ]]; then
+    cur=$(/sbin/blockdev --getsize64 "${BOOTFS_DEV}" 2>/dev/null || true)
+  fi
+  if [[ -z "${cur}" ]]; then
+    echo "ERROR: (blockdev bootfs)"
+    exit 1
+  fi
+  if [[ "${cur}" != "${STREAM_BOOT_SIZE}" ]]; then
+    echo "ERROR: bootfs partition has different size than provided image"
+    exit 1
+  fi
+
+  ROOTFS_DEV=$(/sbin/blkid --label rootfs 2>/dev/null || true)
+  if [[ -n "${ROOTFS_DEV}" ]]; then
+    ROOTFS_SIZE=$(/sbin/blockdev --getsize64 "${ROOTFS_DEV}" 2>/dev/null || true)
+  else
+    ROOTFS_SIZE=""
+  fi
+  if [[ -n "${ROOTFS_SIZE}" ]] && [[ "${STREAM_ROOT_SIZE}" != "${ROOTFS_SIZE}" ]]; then
+    # nothing of the update may lie in the userfs while it is moved
+    rm -rf "${TMPDIR}" 2>/dev/null || true
+    sync 2>/dev/null || true
+    echo -ne "resize rootfs, "
+    if ! resize_rootfs "${ROOTFS_SIZE}" "${STREAM_ROOT_SIZE}"; then
+      echo "ERROR: (resize_rootfs)<br/>"
+      exit 1
+    fi
+    if ! mkdir -p "${TMPDIR}"; then
+      echo "ERROR: (mkdir tmpdir after resize)"
+      exit 1
+    fi
+    AVAILSPACE=$(/bin/df -B1 "${TMPDIR}" | tail -1 | awk '{ print $4 }')
+    echo -ne "${AVAILSPACE} bytes available, "
+  fi
+
+  need=$((STREAM_BOOT_START + STREAM_BOOT_SIZE))
+  if [[ -z "${AVAILSPACE}" ]] || [[ "${need}" -ge "${AVAILSPACE}" ]]; then
+    echo "ERROR: ${need} bytes required!"
+    exit 1
+  fi
+}
+
+# zip_stream_verify <zip>: fwprepare's check of the image - one pass over the whole
+# stream, no partition written. Leaves head.bin, bootfs.part and the description
+# fwinstall reads in the update directory.
+zip_stream_verify()
+{
+  local zip="${1}" here="" there=""
+
+  STREAM_DIR="${TMPDIR}"
+  if ! zip_stream_run "${zip}" zip_stream_carve; then
+    echo "ERROR: (reading ${STREAM_MEMBER} from the archive)"
+    exit 1
+  fi
+  if [[ "${STREAM_GOT}" != "${STREAM_SHA256}" ]]; then
+    echo "ERROR: (sha256sum of ${STREAM_MEMBER})"
+    exit 1
+  fi
+  if [[ "$(stat -c%s "${TMPDIR}/head.bin" 2>/dev/null)" != "${STREAM_BOOT_START}" ]] ||
+     [[ "$(stat -c%s "${TMPDIR}/bootfs.part" 2>/dev/null)" != "${STREAM_BOOT_SIZE}" ]]; then
+    echo "ERROR: (the image's boot partition could not be kept)"
+    exit 1
+  fi
+
+  # the hardware platform, from the image's boot partition as upstream reads it
+  here=$(grep PLATFORM= /VERSION | cut -d= -f2)
+  if [[ -z "${here}" ]]; then
+    echo "ERROR: (BOOTFS_PLATFORM)"
+    exit 1
+  fi
+  if ! there=$(image_platform "${TMPDIR}/bootfs.part"); then
+    echo "ERROR: (IMG_PLATFORM)"
+    exit 1
+  fi
+  if [[ "${here}" != "${there}" ]]; then
+    echo "ERROR: incorrect hardware platform (${there} != ${here})"
+    exit 1
+  fi
+
+  {
+    echo "STREAM_ARCHIVE=${zip}"
+    echo "STREAM_MEMBER=${STREAM_MEMBER}"
+    echo "STREAM_SHA256=${STREAM_SHA256}"
+    echo "STREAM_BOOT_START=${STREAM_BOOT_START}"
+    echo "STREAM_BOOT_SIZE=${STREAM_BOOT_SIZE}"
+    echo "STREAM_ROOT_START=${STREAM_ROOT_START}"
+    echo "STREAM_ROOT_SIZE=${STREAM_ROOT_SIZE}"
+  } >"${TMPDIR}/${STREAM_ENV}" || { echo "ERROR: (${STREAM_ENV})"; exit 1; }
+  sync 2>/dev/null || true
+  echo -ne "OK (sha256sum, streamed), "
+}
+
+# stream_env_get <update directory> <KEY>: a value of the description, plain characters only
+stream_env_get()
+{
+  sed -n "s/^${2}=\\([A-Za-z0-9._+\\/-]*\\)\$/\\1/p" "${1}/${STREAM_ENV}" 2>/dev/null | head -n 1
+}
+
+# fwinstall's rootfs step for a streamed update: every check first, then the image a
+# second time, into the partition
+fwinstall_stream_rootfs()
+{
+  local v="" k=""
+
+  STREAM_ARCHIVE=$(stream_env_get "${UPDATEDIR}" STREAM_ARCHIVE)
+  STREAM_MEMBER=$(stream_env_get "${UPDATEDIR}" STREAM_MEMBER)
+  STREAM_SHA256=$(stream_env_get "${UPDATEDIR}" STREAM_SHA256)
+  STREAM_BOOT_START=$(stream_env_get "${UPDATEDIR}" STREAM_BOOT_START)
+  STREAM_BOOT_SIZE=$(stream_env_get "${UPDATEDIR}" STREAM_BOOT_SIZE)
+  STREAM_ROOT_START=$(stream_env_get "${UPDATEDIR}" STREAM_ROOT_START)
+  STREAM_ROOT_SIZE=$(stream_env_get "${UPDATEDIR}" STREAM_ROOT_SIZE)
+  for k in "${STREAM_BOOT_START}" "${STREAM_BOOT_SIZE}" "${STREAM_ROOT_START}" "${STREAM_ROOT_SIZE}"; do
+    case "${k}" in
+      *[!0-9]*|'') v="bad" ;;
+    esac
+  done
+  if [[ -n "${v}" ]] || [[ -z "${STREAM_MEMBER}" ]] || [[ "${#STREAM_SHA256}" -ne 64 ]]; then
+    echo "ERROR: (${STREAM_ENV})<br/>"
+    exit 1
+  fi
+  echo -ne "found (${STREAM_MEMBER}, from the archive), "
+  if [[ ! -f "${STREAM_ARCHIVE}" ]]; then
+    echo "ERROR: the archive ${STREAM_ARCHIVE} is gone<br/>"
+    exit 1
+  fi
+  if [[ "$(stat -c%s "${UPDATEDIR}/bootfs.part" 2>/dev/null)" != "${STREAM_BOOT_SIZE}" ]] ||
+     [[ "$(stat -c%s "${UPDATEDIR}/head.bin" 2>/dev/null)" != "${STREAM_BOOT_START}" ]]; then
+    echo "ERROR: (the image's boot partition is not in the update directory)<br/>"
+    exit 1
+  fi
+
+  # both partitions' sizes before either is written
+  ROOTFS_DEV=$(/sbin/blkid --label rootfs)
+  if [[ -z "${ROOTFS_DEV}" ]]; then
+    echo "ERROR: (blkid)<br/>"
+    exit 1
+  fi
+  ROOTFS_SIZE=$(/sbin/blockdev --getsize64 "${ROOTFS_DEV}")
+  if [[ -z "${ROOTFS_SIZE}" ]]; then
+    echo "ERROR: (blockdev rootfs)<br/>"
+    exit 1
+  fi
+  if [[ "${ROOTFS_SIZE}" != "${STREAM_ROOT_SIZE}" ]]; then
+    echo "ERROR: rootfs partition has different size than provided image<br/>"
+    exit 1
+  fi
+  BOOTFS_DEV=$(/sbin/blkid --label bootfs)
+  if [[ -z "${BOOTFS_DEV}" ]]; then
+    echo "ERROR: (blkid bootfs)<br/>"
+    exit 1
+  fi
+  BOOTFS_SIZE=$(/sbin/blockdev --getsize64 "${BOOTFS_DEV}")
+  if [[ -z "${BOOTFS_SIZE}" ]]; then
+    echo "ERROR: (blockdev bootfs)<br/>"
+    exit 1
+  fi
+  if [[ "${BOOTFS_SIZE}" != "${STREAM_BOOT_SIZE}" ]]; then
+    echo "ERROR: bootfs partition has different size than provided image<br/>"
+    exit 1
+  fi
+
+  # the hardware platform of the running recovery and of the image
+  ROOTFS_PLATFORM=$(grep PLATFORM= /VERSION | cut -d= -f2)
+  if [[ -z "${ROOTFS_PLATFORM}" ]]; then
+    echo "ERROR: (ROOTFS_PLATFORM)<br/>"
+    exit 1
+  fi
+  if ! IMG_PLATFORM=$(image_platform "${UPDATEDIR}/bootfs.part"); then
+    echo "ERROR: (IMG_PLATFORM)<br/>"
+    exit 1
+  fi
+  if [[ "${ROOTFS_PLATFORM}" != "${IMG_PLATFORM}" ]]; then
+    echo "ERROR: incorrect hardware platform (${IMG_PLATFORM} != ${ROOTFS_PLATFORM})<br/>"
+    exit 1
+  fi
+
+  # unmount /rootfs and write the image's rootfs partition from the stream
+  echo -ne "flashing rootfs.."
+  umount -f "${ROOTFS_DEV}"
+
+  # start a progress bar outputing dots every few seconds
+  awk 'BEGIN{while(1){printf".";fflush();system("sleep 3");}}' &
+  PROGRESS_PID=$!
+  # shellcheck disable=SC2064
+  trap "stop_progress; on_exit" EXIT
+
+  WRITE_START=$(now_cs)
+  if ! zip_stream_run "${STREAM_ARCHIVE}" zip_stream_rootfs; then
+    echo "ERROR: (dd)<br/>"
+    exit 1
+  fi
+  if [[ "${STREAM_GOT}" != "${STREAM_SHA256}" ]]; then
+    echo "ERROR: (sha256sum of the image while it was written)<br/>"
+    exit 1
+  fi
+
+  # stop the progress output
+  stop_progress && trap "on_exit" EXIT
+  write_rate "${STREAM_ROOT_SIZE}" "${WRITE_START}"
+
+  if ! mount -o ro "${ROOTFS_DEV}" /rootfs; then
+    echo "ERROR: (mount)<br/>"
+    exit 1
+  fi
+
+  echo "OK<br/>"
+  FLASHED_ROOTFS=1
+}
+
+# fwinstall's bootfs step for a streamed update: the kept boot partition, written as
+# upstream writes the one of an unpacked image (extraconfig.txt kept, the boot loader's
+# sectors on the boards that have them)
+fwinstall_stream_bootfs()
+{
+  local sectors=0 result=0
+
+  echo -ne "found (boot partition of ${STREAM_MEMBER}), "
+  BOOTFS_PLATFORM="${ROOTFS_PLATFORM}"
+
+  # backup extraconfig.txt before overwriting bootfs
+  EXTRACONFIG_BACKUP=""
+  if [[ -f "/bootfs/extraconfig.txt" ]]; then
+    echo -ne "Backing up extraconfig.txt... "
+    if cp /bootfs/extraconfig.txt /tmp/extraconfig.txt.bak; then
+      echo "OK<br/>"
+      EXTRACONFIG_BACKUP=/tmp/extraconfig.txt.bak
+    else
+      echo "WARNING: backup of extraconfig.txt failed, file will not be preserved<br/>"
+    fi
+  else
+    echo "INFO: no extraconfig.txt found on bootfs, nothing to preserve<br/>"
+  fi
+
+  # unmount /bootfs and flash the kept partition using dd
+  echo -ne "flashing bootfs.."
+  umount -f "${BOOTFS_DEV}"
+
+  # start a progress bar outputing dots every few seconds
+  awk 'BEGIN{while(1){printf".";fflush();system("sleep 3");}}' &
+  PROGRESS_PID=$!
+  # shellcheck disable=SC2064
+  trap "stop_progress; on_exit" EXIT
+
+  WRITE_START=$(now_cs)
+  if ! /bin/dd if="${UPDATEDIR}/bootfs.part" of="${BOOTFS_DEV}" bs=4M conv=fsync status=none; then
+    echo "ERROR: (dd)<br/>"
+    exit 1
+  fi
+
+  # stop the progress output
+  stop_progress && trap "on_exit" EXIT
+  write_rate "${STREAM_BOOT_SIZE}" "${WRITE_START}"
+
+  if ! mount -o ro "${BOOTFS_DEV}" /bootfs; then
+    echo "ERROR: (mount)<br/>"
+    exit 1
+  fi
+
+  # restore extraconfig.txt after bootfs overwrite
+  if [[ -n "${EXTRACONFIG_BACKUP}" ]] && [[ -f "${EXTRACONFIG_BACKUP}" ]]; then
+    echo -ne "Restoring extraconfig.txt... "
+    if mount -o remount,rw /bootfs && \
+       cp "${EXTRACONFIG_BACKUP}" /bootfs/extraconfig.txt && \
+       chmod 0644 /bootfs/extraconfig.txt && \
+       mount -o remount,ro /bootfs; then
+      echo "OK<br/>"
+      rm -f "${EXTRACONFIG_BACKUP}"
+    else
+      echo "WARNING: restore of extraconfig.txt failed, backup remains at ${EXTRACONFIG_BACKUP} for manual recovery<br/>"
+      mount -o remount,ro /bootfs 2>/dev/null || true
+    fi
+  fi
+
+  # on platforms with dedicated pc-bios (non UEFI) boot loaders we have to update
+  # them as well: the sectors between the partition table and the boot partition,
+  # from the kept head of the image
+  if [[ "${BOOTFS_PLATFORM}" == "ova" ]] ||
+     [[ "${BOOTFS_PLATFORM}" == "odroid-c4" ]] ||
+     [[ "${BOOTFS_PLATFORM}" == "odroid-n2" ]] ||
+     [[ "${BOOTFS_PLATFORM}" == "odroid-c2" ]]; then
+    BOOTFS_ROOTDEV="/dev/$(basename "$(dirname "$(readlink "/sys/class/block/${BOOTFS_DEV#/dev/}")")")"
+    BOOTFS_START=$(/sbin/fdisk -l "${BOOTFS_ROOTDEV}" | grep FAT32 | head -1 | awk '{ printf $3 }')
+    BOOTFS_LOOPSTART=$((STREAM_BOOT_START / 512))
+    if [[ "${BOOTFS_PLATFORM}" == "ova" ]]; then
+      # x86 with GRUB
+      sectors=2047
+      echo -ne "updating bootloader (GRUB)... "
+    else
+      # ODroid-C4/N2/C2 has U-Boot in seperate boot sector
+      sectors=10239
+      echo -ne "updating bootloader (U-Boot)... "
+    fi
+    if [[ "${BOOTFS_START}" == "${BOOTFS_LOOPSTART}" ]] && [[ "${BOOTFS_LOOPSTART}" -gt "${sectors}" ]]; then
+      /bin/dd if="${UPDATEDIR}/head.bin" of="${BOOTFS_ROOTDEV}" bs=512 count="${sectors}" seek=1 skip=1 conv=fsync status=none
+      result=$?
+      if [[ ${result} -ne 0 ]]; then
+        echo "ERROR: (dd)<br/>"
+        exit 1
+      fi
+      echo -ne "OK, "
+    else
+      echo -ne "WARNING: (${BOOTFS_START}:${BOOTFS_LOOPSTART}), "
+    fi
+  fi
+
+  echo "OK<br/>"
+  FLASHED_BOOTFS=1
+}
+
 # what every EXIT trap runs: the lock goes, and an uploaded file that fwprepare
 # did not get through (FWPREPARE_FILE stays set until it succeeds) is removed
 # together with its extraction directory, so that a failed update does not
@@ -825,6 +1325,16 @@ fwprepare()
       rm -f "${filename}"
 
       FILETYPE="tar"
+    fi
+  fi
+
+  # openccu-lite (task 530): a zip of the release's shape is not unpacked - its image is
+  # checked from the archive (step 5) and written from it (fwinstall)
+  if [[ -z "${FILETYPE}" ]]; then
+    if /usr/bin/file -b "${filename}" | grep -q "Zip archive data" && zip_stream_probe "${filename}"; then
+      echo -ne "zip identified, ${STREAM_MEMBER} is read from the archive, "
+      zip_stream_prepare "${filename}"
+      FILETYPE="zipstream"
     fi
   fi
 
@@ -1065,6 +1575,11 @@ fwprepare()
   # shellcheck disable=SC2064
   trap "stop_progress; on_exit" EXIT
 
+  # openccu-lite (task 530): the image of a zip that is not unpacked, read once in full
+  if [[ "${FILETYPE}" = "zipstream" ]]; then
+    zip_stream_verify "${filename}"
+  fi
+
   # check for sha256 checksums
   (cd "${TMPDIR}";
     for chk_file in *.sha256; do
@@ -1103,7 +1618,8 @@ fwprepare()
 
   if ! ls "${TMPDIR}"/*.img >/dev/null 2>&1 &&
      ! ls "${TMPDIR}"/*.ext4 >/dev/null 2>&1 &&
-     ! ls "${TMPDIR}"/*.vfat >/dev/null 2>&1; then
+     ! ls "${TMPDIR}"/*.vfat >/dev/null 2>&1 &&
+     [[ ! -f "${TMPDIR}/${STREAM_ENV}" ]]; then
     if [[ ! -x "${TMPDIR}/update_script" ]]; then
       echo "ERROR: (update_script)"
       exit 1
@@ -1165,6 +1681,10 @@ fwinstall()
   # check if there is an ext4 file waiting for us in UPDATEDIR
   echo -ne "[3/5] Checking for rootfs filesystem images... "
   FLASHED_ROOTFS=0
+  # openccu-lite (task 530): the rootfs of a zip that was not unpacked
+  if [[ -f "${UPDATEDIR}/${STREAM_ENV}" ]]; then
+    fwinstall_stream_rootfs
+  fi
   for ext4_file in "${UPDATEDIR}"/*.ext4; do
     [[ -f ${ext4_file} ]] || break
 
@@ -1278,6 +1798,10 @@ fwinstall()
   # check if there is an vfat file waiting for us in UPDATEDIR
   echo -ne "[4/5] Checking for bootfs filesystem images... "
   FLASHED_BOOTFS=0
+  # openccu-lite (task 530): and its boot partition, after the rootfs
+  if [[ -f "${UPDATEDIR}/${STREAM_ENV}" ]]; then
+    fwinstall_stream_bootfs
+  fi
   for vfat_file in "${UPDATEDIR}"/*.vfat; do
     [[ -f ${vfat_file} ]] || break
 

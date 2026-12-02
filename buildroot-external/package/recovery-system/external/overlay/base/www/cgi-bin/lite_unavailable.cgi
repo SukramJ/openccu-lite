@@ -15,6 +15,9 @@
 #
 #   "update": {"running": true|false, "phase": "starting|prepare|install|done|failed",
 #              "step": n, "steps": m,               the last "[n/m]" of the log (6 prepare, 5 install)
+#              "stream": true,                      the image is read from the archive, not unpacked
+#                                                   (task 530): other steps are the long ones, and the
+#                                                   rootfs is written in step 3, the bootfs in step 4
 #              "flashing": "bootfs|rootfs|...",     while a dd writes a partition
 #              "written": bytes, "total": bytes,    the partition's counter, the source's size
 #              "log_bytes": bytes}                  the size of /fwinstall.log, the raw output
@@ -45,11 +48,12 @@ update_json() {
       if ($0 ~ /Starting firmware update/) started = 1
       if ($0 ~ /Finished firmware update successfully/) done = 1
       if ($0 ~ /ERROR/) failed = 1
+      if ($0 ~ /is read from the archive|from the archive\), /) stream = 1
       line = $0
       while (match(line, /flashing [a-z0-9]+/)) { fl = substr(line, RSTART + 9, RLENGTH - 9); line = substr(line, RSTART + RLENGTH) }
     }
-    END { printf "%s %s %d %d %d %s\n", (n == "" ? "-" : n), (m == "" ? "-" : m), started, done, failed, (fl == "" ? "-" : fl) }' 2>/dev/null )
-  n=${1:--}; m=${2:--}; started=${3:-0}; finished=${4:-0}; failed=${5:-0}; fl=${6:--}
+    END { printf "%s %s %d %d %d %s %d\n", (n == "" ? "-" : n), (m == "" ? "-" : m), started, done, failed, (fl == "" ? "-" : fl), stream }' 2>/dev/null )
+  n=${1:--}; m=${2:--}; started=${3:-0}; finished=${4:-0}; failed=${5:-0}; fl=${6:--}; stream=${7:-0}
   if [ "$failed" = 1 ]; then phase=failed
   elif [ "$finished" = 1 ]; then phase="done"
   elif [ "$m" = 5 ]; then phase=install
@@ -60,7 +64,9 @@ update_json() {
   if num "$n" && num "$m" && [ "$m" -le 99 ] && [ "$n" -ge 1 ] && [ "$n" -le "$m" ]; then
     out="$out,\"step\":$n,\"steps\":$m"
   fi
-  # a running dd that writes a partition: of= names it, if= the source (a loop partition or a file)
+  [ "$stream" = 1 ] && out="$out,\"stream\":true"
+  # a running dd that writes a partition: of= names it, if= the source (a loop partition or a file;
+  # none when the image is streamed from the archive)
   if [ "$running" = true ] && [ "$phase" = install ]; then
     for c in "$R"/proc/[0-9]*/comm; do
       [ "$(cat "$c" 2>/dev/null)" = dd ] || continue
@@ -81,6 +87,8 @@ update_json() {
       case "$src" in
         /dev/*) s=$(cat "$R/sys/class/block/${src#/dev/}/size" 2>/dev/null); num "$s" && total=$((s * 512)) ;;
         /*) total=$(stat -c %s "$R$src" 2>/dev/null) ;;
+        # no if=: the image streamed from the archive (task 530) fills the partition it is written to
+        '') s=$(cat "$R/sys/class/block/$part/size" 2>/dev/null); num "$s" && total=$((s * 512)) ;;
       esac
       case "$fl" in *[!a-z0-9]*|''|-) fl=$part ;; esac
       out="$out,\"flashing\":\"$fl\""
