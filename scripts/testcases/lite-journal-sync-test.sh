@@ -76,6 +76,10 @@ sh "$TOOL" active && bad "active in persistent on a stick" || ok "inactive in pe
 
 # a copy: two closed files and the active one in RAM
 MID=0123456789abcdef0123456789abcdef
+# the running boot (task 197: the folder a copy on a stick or a share goes to); no machine-id file
+BOOT=4c0ffee04c0ffee04c0ffee04c0ffee0
+printf '4c0ffee0-4c0f-fee0-4c0f-fee04c0ffee0\n' > "$T/boot_id"
+export OCCU_BOOT_ID_FILE="$T/boot_id" OCCU_MACHINE_ID_FILE="$T/no-machine-id"
 setup() {
   rm -rf "$T/run" "$T/userfs" "$T/state" "$T/calls"
   mkdir -p "$T/run/$MID"
@@ -220,27 +224,37 @@ printf '#!/bin/sh\nprintf "%%s\\t%%s\\n" "${OCCU_TEST_STICK_COPIES:-102400}" "$2
 chmod +x "$T/df-stick" "$T/du-stick"
 stick_setup
 out=$(OCCU_DF="$T/df-stick" OCCU_DU="$T/du-stick" sh "$TOOL" copy); rc=$?
-[ "$rc" -eq 0 ] && [ "$(ls "$SD/$MID" 2>/dev/null | wc -l)" -eq 3 ] && ok "a copy to the stick: three files" || bad "copy to the stick: rc=$rc $(ls -R "$T/mr") $out"
+[ "$rc" -eq 0 ] && [ "$(ls "$SD/$BOOT" 2>/dev/null | wc -l)" -eq 3 ] && ok "a copy to the stick: three files, in the running boot's folder" || bad "copy to the stick: rc=$rc $(ls -R "$T/mr") $out"
 [ -z "$(ls -A "$T/mr/media/usb1")" ] && ok "the stick with another label is not written" || bad "the other stick has: $(ls -A "$T/mr/media/usb1")"
 [ ! -e "$T/userfs" ] && ok "nothing on the userfs" || bad "the userfs was written"
 [ "$(ls "$T/run/$MID")" = system.journal ] && ok "RAM keeps only the new active file" || bad "RAM has: $(ls "$T/run/$MID")"
-grep -qx -- "-q -D $SD --vacuum-size=1024M" "$T/calls" && ok "the copies on the stick are trimmed, by default to 1G on a large stick" || bad "vacuum: $(cat "$T/calls")"
-# B-352: the default on a stick is 1G but at most 10 % of its free space plus what the copies take;
-# the legacy 64M counts as the default, any other value is the user's
-stick_limit() {  # stick_limit <TARGET_MAX_USE line or -> <free KiB> <copies KiB> <want> <what>
+! grep -q -- "-D $SD" "$T/calls" && ok "copies under the limit on the stick: nothing vacuumed (100 MB of 150M)" || bad "vacuum: $(cat "$T/calls")"
+# B-352, task 197: the default on a stick is 150M but at most 10 % of its free space plus what the
+# copies take; the legacy 64M counts as the default, any other value is the user's
+stick_limit() {  # stick_limit <TARGET_MAX_* line or -> <free KiB> <copies KiB> <want> <what>
   stick_setup
   [ "$1" = - ] || printf '%s\n' "$1" >> "$T/journal"
-  OCCU_DF="$T/df-stick" OCCU_DU="$T/du-stick" OCCU_TEST_STICK_FREE=$2 OCCU_TEST_STICK_COPIES=$3 sh "$TOOL" copy >/dev/null
-  grep -qx -- "-q -D $SD --vacuum-size=$4" "$T/calls" && ok "stick limit: $5" || bad "stick limit: $5: $(grep vacuum "$T/calls")"
+  got=$(OCCU_DF="$T/df-stick" OCCU_DU="$T/du-stick" OCCU_TEST_STICK_FREE=$2 OCCU_TEST_STICK_COPIES=$3 sh "$TOOL" limit)
+  [ "$got" = "$4" ] && ok "stick limit: $5" || bad "stick limit: $5: want '$4', got '$got'"
 }
-stick_limit - 2000000 0 195M "10 % of a stick with 2 GB free"
-stick_limit - 1900000 100000 195M "the copies count to the base: the limit does not shrink as they grow"
-stick_limit TARGET_MAX_USE=64M 2000000 0 195M "the old default 64M moves to the new one"
-stick_limit TARGET_MAX_USE=64m 50000000 0 1024M "64m as well; at most 1G"
-stick_limit TARGET_MAX_USE=128M 50000000 0 128M "the user's value wins"
-stick_limit TARGET_MAX_USE=2G 50000000 0 2G "the user's value wins above 1G too"
-stick_limit - 5000 0 1M "a nearly full stick: at least 1M"
-OCCU_TEST_STICK_FREE=x stick_limit - x 0 64M "a free space that cannot be read: 64M"
+stick_limit - 1000000 0 "size 97M" "10 % of a stick with 1 GB free"
+stick_limit - 900000 100000 "size 97M" "the copies count to the base: the limit does not shrink as they grow"
+stick_limit TARGET_MAX_USE=64M 1000000 0 "size 97M" "the old default 64M moves to the new one"
+stick_limit TARGET_MAX_USE=64m 50000000 0 "size 150M" "64m as well; at most 150M"
+stick_limit - 20000000 0 "size 150M" "150M on a large stick (1G until task 197)"
+stick_limit TARGET_MAX_USE=128M 50000000 0 "size 128M" "the user's value wins"
+stick_limit TARGET_MAX_USE=2G 50000000 0 "size 2G" "the user's value wins above 150M too"
+stick_limit - 5000 0 "size 1M" "a nearly full stick: at least 1M"
+OCCU_TEST_STICK_FREE=x stick_limit - x 0 "size 64M" "a free space that cannot be read: 64M"
+stick_limit TARGET_MAX_BOOTS=5 50000000 0 "boots 5" "TARGET_MAX_BOOTS: by boots instead"
+stick_limit TARGET_MAX_BOOTS=007 50000000 0 "boots 7" "TARGET_MAX_BOOTS with leading zeros"
+stick_limit TARGET_MAX_BOOTS=x 20000000 0 "size 150M" "a TARGET_MAX_BOOTS that is not a count: the size limit"
+stick_limit TARGET_MAX_BOOTS=0 20000000 0 "size 150M" "TARGET_MAX_BOOTS=0: the size limit"
+stick_limit TARGET_MAX_BOOTS=12345 20000000 0 "size 150M" "TARGET_MAX_BOOTS above 9999: the size limit"
+printf 'STORAGE=ram-sync\nTARGET_MAX_BOOTS=5\n' > "$T/journal"
+[ "$(sh "$TOOL" limit)" = "size 64M" ] && ok "the userfs keeps the size limit whatever TARGET_MAX_BOOTS says" || bad "userfs limit: $(sh "$TOOL" limit)"
+stick_setup
+out=$(sh "$TOOL" copy)
 cmp -s "$T/state/sync.state" "$SD/.occu-sync.state" && ok "the state is also on the stick" || bad "no state beside the copies on the stick"
 case "$out" in *"copied from RAM to the USB stick LOGSTICK"*) ok "says it copied to the stick" ;; *) bad "output: $out" ;; esac
 
@@ -333,7 +347,98 @@ printf '#!/bin/sh\nexit 1\n' > "$T/bin-fat/chmod"
 printf '#!/bin/sh\nexit 1\n' > "$T/bin-fat/chgrp"
 chmod +x "$T/bin-fat/chmod" "$T/bin-fat/chgrp"
 PATH="$T/bin-fat:$PATH" sh "$TOOL" copy >/dev/null; rc=$?
-[ "$rc" -eq 0 ] && [ "$(ls "$SD/$MID" | wc -l)" -eq 3 ] && grep -qx 'LAST_RESULT=ok' "$T/state/sync.state" && ok "chmod and chgrp failing (FAT) do not fail the copy" || bad "FAT copy: rc=$rc $(cat "$T/state/sync.state")"
+[ "$rc" -eq 0 ] && [ "$(ls "$SD/$BOOT" | wc -l)" -eq 3 ] && grep -qx 'LAST_RESULT=ok' "$T/state/sync.state" && ok "chmod and chgrp failing (FAT) do not fail the copy" || bad "FAT copy: rc=$rc $(cat "$T/state/sync.state")"
+
+# ---- task 197: one folder per boot on a stick and a share; the copies made before sorted into them
+# once; the limit by size removes whole boots, the oldest first, never the running one's; or by boots
+B1=11111111111111111111111111111111 B2=22222222222222222222222222222222 B3=33333333333333333333333333333333
+FIXBOOT=5f1d0b7c3a2e4d6f8a9b0c1d2e3f4a5b
+boots_setup() {  # boots_setup <journal lines>: the stick, RAM as setup leaves it, three earlier boots
+  stick_setup
+  printf 'PERSIST=0\nSTORAGE=ram-sync\nTARGET=usb:LOGSTICK/journal\n%s' "$1" > "$T/journal"
+  for b in "$B1:1" "$B2:2" "$B3:3"; do
+    mkdir -p "$SD/${b%:*}"
+    dd if=/dev/zero of="$SD/${b%:*}/system@s-000000000000000${b#*:}-000000000000000${b#*:}.journal" bs=1024 count=400 2>/dev/null
+  done
+  # the newest earlier boot holds an older file too, whose time decides
+  printf 'x' > "$SD/$B3/system@s-0000000000000009-0000000000000000.journal"
+}
+# a journal file in RAM is copied to its own boot's folder, by its header
+stick_setup
+gzip -dc "$FIX" > "$T/run/$MID/system@fix-0000000000000001-0000000000000001.journal"
+sh "$TOOL" copy >/dev/null
+[ -f "$SD/$FIXBOOT/system@fix-0000000000000001-0000000000000001.journal" ] && [ "$(ls "$SD/$BOOT" | wc -l)" -eq 3 ] && ok "a RAM file goes to the boot its header names, one that is not a journal file to the running boot's" || bad "boot folders: $(ls -R "$SD")"
+# the copies made before, flat in the machine id's folder: sorted once, an empty file goes, one that
+# cannot be read stays
+setup
+stick_setup
+mkdir -p "$SD/$MID"
+gzip -dc "$FIX" > "$SD/$MID/system@fix-00000000000000a1-00000000000000a1.journal"
+gzip -dc "$FIX" > "$SD/$MID/system@fix-00000000000000a2-00000000000000a2.journal"
+printf '\000\000\000\000\000\000\000\000' | dd of="$SD/$MID/system@fix-00000000000000a2-00000000000000a2.journal" bs=1 seek=152 conv=notrunc 2>/dev/null
+printf 'old' > "$SD/$MID/system@old-0000000000000001-0000000000000001.journal"
+out=$(sh "$TOOL" copy); rc=$?
+[ "$rc" -eq 0 ] && [ -f "$SD/$FIXBOOT/system@fix-00000000000000a1-00000000000000a1.journal" ] && ok "a flat copy goes into its boot's folder" || bad "sort: rc=$rc $(ls -R "$SD")"
+[ ! -e "$SD/$MID/system@fix-00000000000000a2-00000000000000a2.journal" ] && [ ! -e "$SD/$FIXBOOT/system@fix-00000000000000a2-00000000000000a2.journal" ] && ok "a flat copy without entries goes" || bad "empty file: $(ls -R "$SD")"
+[ "$(ls "$SD/$MID")" = system@old-0000000000000001-0000000000000001.journal ] && ok "one whose boot cannot be read stays where it was" || bad "unreadable: $(ls "$SD/$MID" 2>/dev/null)"
+case "$out" in *"1 earlier copies on the USB stick LOGSTICK sorted into one folder per boot"*) ok "and the sort says so" ;; *) bad "output: $out" ;; esac
+rm -f "${SD:?}/${MID:?}/system@old-0000000000000001-0000000000000001.journal"
+setup
+out=$(sh "$TOOL" copy)
+[ ! -e "$SD/$MID" ] && ok "the machine id's folder goes once it is empty" || bad "flat folder: $(ls -A "$SD/$MID")"
+case "$out" in *sorted*) bad "sorted again: $out" ;; *) ok "a later copy sorts nothing" ;; esac
+# the limit by size: the oldest boots go until the copies fit, never the running boot's
+setup
+boots_setup 'TARGET_MAX_USE=500K
+'
+out=$(sh "$TOOL" copy); rc=$?
+[ "$rc" -eq 0 ] && [ ! -e "$SD/$B1" ] && [ ! -e "$SD/$B3" ] && [ -d "$SD/$B2" ] && [ -d "$SD/$BOOT" ] && ok "size: the oldest boots go (B3's oldest file is the oldest of all), the rest fits" || bad "size limit: rc=$rc $(ls "$SD") $out"
+! grep -q -- "--vacuum-size" "$T/calls" && ok "and nothing is vacuumed when the boots' removal is enough" || bad "vacuum: $(cat "$T/calls")"
+case "$out" in *"the copies of 2 earlier boot(s) removed from the USB stick LOGSTICK (size 500K)"*) ok "and says so" ;; *) bad "output: $out" ;; esac
+# the running boot's folder alone over the limit: the others go, its oldest files are vacuumed
+setup
+boots_setup 'TARGET_MAX_USE=200K
+'
+mkdir -p "$SD/$BOOT"
+dd if=/dev/zero of="$SD/$BOOT/system@s-0000000000000004-0000000000000004.journal" bs=1024 count=400 2>/dev/null
+sh "$TOOL" copy >/dev/null; rc=$?
+[ "$rc" -eq 0 ] && [ "$(ls "$SD")" = "$BOOT" ] && ok "size: every earlier boot goes, the running one's folder stays" || bad "running boot over: rc=$rc $(ls "$SD")"
+grep -qx -- "-q -D $SD/$BOOT --vacuum-size=200K" "$T/calls" && ok "and its oldest files are vacuumed to the limit" || bad "vacuum: $(cat "$T/calls")"
+# the limit by boots: the newest N stay, the running boot counts and always stays
+setup
+boots_setup 'TARGET_MAX_BOOTS=2
+TARGET_MAX_USE=1K
+'
+out=$(sh "$TOOL" copy); rc=$?
+[ "$rc" -eq 0 ] && [ -d "$SD/$B2" ] && [ -d "$SD/$BOOT" ] && [ "$(ls "$SD" | wc -l)" -eq 2 ] && ok "boots: the running boot and the newest earlier one stay, the size limit does not apply" || bad "boots limit: rc=$rc $(ls "$SD") $out"
+case "$out" in *"(boots 2)"*) ok "and says so" ;; *) bad "output: $out" ;; esac
+setup
+boots_setup 'TARGET_MAX_BOOTS=1
+'
+sh "$TOOL" copy >/dev/null
+[ "$(ls "$SD")" = "$BOOT" ] && ok "boots 1: the running boot alone" || bad "boots 1: $(ls "$SD")"
+# the age limit reaches every boot's folder; an empty boot folder goes
+setup
+boots_setup 'TARGET_MAX_AGE=30d
+'
+mkdir -p "$SD/44444444444444444444444444444444"
+sh "$TOOL" copy >/dev/null
+grep -qx -- "-q -D $SD --vacuum-time=30d" "$T/calls" && ok "age: journalctl --vacuum-time over the target, which reads every boot's folder" || bad "age: $(cat "$T/calls")"
+[ ! -e "$SD/44444444444444444444444444444444" ] && [ -d "$SD/$B1" ] && ok "an empty boot folder goes, the others stay under 150M" || bad "empty folder: $(ls "$SD")"
+# a removal that fails is a failed trim
+setup
+boots_setup 'TARGET_MAX_BOOTS=1
+'
+mkdir -p "$T/bin-rmfail"
+printf '#!/bin/sh\nexit 1\n' > "$T/bin-rmfail/rm"
+chmod +x "$T/bin-rmfail/rm"
+PATH="$T/bin-rmfail:$PATH" sh "$TOOL" copy >/dev/null; rc=$?
+[ "$rc" -ne 0 ] && grep -qx 'LAST_ERROR=trimming the copies on the USB stick LOGSTICK failed' "$T/state/sync.state" && ok "a boot folder that cannot be removed: the copy says the trim failed" || bad "rm fails: rc=$rc $(cat "$T/state/sync.state")"
+# the userfs keeps the machine id's folder and journald's own vacuum
+setup
+printf 'STORAGE=ram-sync\nTARGET_MAX_BOOTS=1\n' > "$T/journal"
+sh "$TOOL" copy >/dev/null
+[ "$(ls "$T/userfs")" = "$MID" ] && grep -qx -- "-q -D $T/userfs --vacuum-size=64M" "$T/calls" && ok "the userfs: one folder, the machine id's, vacuumed by size" || bad "userfs: $(ls "$T/userfs") $(cat "$T/calls")"
 
 # ---- task 228: a network share as the target, TARGET=share:<name>/<dir> - the first access mounts
 # it (here: the fake mount table says whether it came), nothing is written unless it is mounted
@@ -357,8 +462,8 @@ sh "$TOOL" active && ok "active with a share as the target" || bad "not active w
 share_setup rw
 echo "the network share nas cannot be reached, the journal stays in RAM until a copy reaches it" > "$T/state/fallback"
 out=$(sh "$TOOL" copy interval); rc=$?
-[ "$rc" -eq 0 ] && [ "$(ls "$ND/$MID" 2>/dev/null | wc -l)" -eq 3 ] && [ "$(ls "$T/run/$MID")" = system.journal ] && ok "a copy to the share: three files, RAM emptied" || bad "copy to the share: rc=$rc $out"
-grep -qx -- "-q -D $ND --vacuum-size=64M" "$T/calls" && ok "the copies on the share are trimmed" || bad "vacuum: $(cat "$T/calls")"
+[ "$rc" -eq 0 ] && [ "$(ls "$ND/$BOOT" 2>/dev/null | wc -l)" -eq 3 ] && [ "$(ls "$T/run/$MID")" = system.journal ] && ok "a copy to the share: three files, RAM emptied" || bad "copy to the share: rc=$rc $out"
+! grep -q -- "-D $ND" "$T/calls" && ok "the copies on the share are under 64M: nothing vacuumed" || bad "vacuum: $(cat "$T/calls")"
 [ ! -e "$T/state/fallback" ] && ok "a copy that reaches the share clears its warning" || bad "the fallback stayed"
 case "$out" in *"copied from RAM to the network share nas (interval)"*) ok "says it copied to the share" ;; *) bad "output: $out" ;; esac
 [ ! -e "$T/userfs" ] && ok "nothing on the userfs" || bad "the userfs was written"
@@ -401,7 +506,7 @@ out=$(sh "$TOOL" attach sda1); rc=$?
 [ "$rc" -eq 0 ] && [ -e "$T/state/fallback" ] && [ ! -e "$T/state/sync.state" ] && ok "attach of a stick with another label: left alone" || bad "attach other label: rc=$rc $out"
 case "$out" in *"not the journal's USB stick LOGSTICK: left alone"*) ok "and says so" ;; *) bad "output: $out" ;; esac
 out=$(sh "$TOOL" attach sdb1); rc=$?
-[ "$rc" -eq 0 ] && [ ! -e "$T/state/fallback" ] && grep -qx 'LAST_REASON=plug' "$T/state/sync.state" && [ "$(ls "$SD/$MID" | wc -l)" -eq 3 ] && ok "attach of the journal's stick: the warning goes, a copy at once" || bad "attach: rc=$rc $out $(cat "$T/state/sync.state" 2>/dev/null)"
+[ "$rc" -eq 0 ] && [ ! -e "$T/state/fallback" ] && grep -qx 'LAST_REASON=plug' "$T/state/sync.state" && [ "$(ls "$SD/$BOOT" | wc -l)" -eq 3 ] && ok "attach of the journal's stick: the warning goes, a copy at once" || bad "attach: rc=$rc $out $(cat "$T/state/sync.state" 2>/dev/null)"
 grep -qx 'systemctl start --no-block occu-journal-sync.service' "$T/calls" && ok "attach starts the copy unit when it is not running" || bad "attach calls: $(cat "$T/calls")"
 stick_setup
 printf 'STORAGE=ram\nTARGET=usb:LOGSTICK/journal\n' > "$T/journal"
@@ -415,7 +520,7 @@ sh "$TOOL" target >/dev/null
 out=$(sh "$TOOL" detach sda1); rc=$?
 [ "$rc" -eq 0 ] && [ ! -e "$T/state/sync.state" ] && [ ! -e "$T/state/fallback" ] && ok "detach of another stick: nothing" || bad "detach other: rc=$rc $out"
 out=$(sh "$TOOL" detach sdb1); rc=$?
-[ "$rc" -eq 0 ] && grep -qx 'LAST_REASON=unplug' "$T/state/sync.state" && [ "$(ls "$SD/$MID" | wc -l)" -eq 3 ] && ok "detach: a last copy onto the stick" || bad "detach: rc=$rc $out"
+[ "$rc" -eq 0 ] && grep -qx 'LAST_REASON=unplug' "$T/state/sync.state" && [ "$(ls "$SD/$BOOT" | wc -l)" -eq 3 ] && ok "detach: a last copy onto the stick" || bad "detach: rc=$rc $out"
 grep -q 'not plugged in' "$T/state/fallback" 2>/dev/null && [ ! -e "$T/state/stick" ] && ok "detach: the warning's reason, the record gone" || bad "detach: fallback $(cat "$T/state/fallback" 2>/dev/null), record $(cat "$T/state/stick" 2>/dev/null)"
 stick_setup
 sh "$TOOL" target >/dev/null

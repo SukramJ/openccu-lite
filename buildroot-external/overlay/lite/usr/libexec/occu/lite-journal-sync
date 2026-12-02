@@ -18,6 +18,8 @@
 #                                  at <last>; prints the RAM journal's share of its limit in percent
 #   lite-journal-sync target       prints the directory the copies go to now; exit 1 when the target
 #                                  is a USB stick that is not plugged in (lite-journal-persist)
+#   lite-journal-sync limit        prints the copies' limit for the target as it is now: "size <size>"
+#                                  or "boots <count>" (task 197)
 #   lite-journal-sync attach <dev> occu-usb-mount@<dev>.service has mounted a stick: when it is the
 #                                  journal's stick, the copies go to it again, and one runs at once
 #   lite-journal-sync detach <dev> occu-usb-mount@<dev>.service is about to unmount it: when it is
@@ -27,13 +29,29 @@
 # One copy:
 #   1. journalctl --rotate closes the current RAM journal file;
 #   2. every closed file (name@….journal) under /run/log/journal not yet on the target is copied
-#      to <target>/<machine id>/, under a temporary name and then renamed;
+#      to <target>/<machine id>/ on the userfs, and to <target>/<boot id>/ on a stick or a share
+#      (below), under a temporary name and then renamed;
 #   3. the target is synced, and only then are the copied files removed from RAM - RAM holds only
 #      what is newer than the last copy;
 #   4. the copies are trimmed to TARGET_MAX_USE and TARGET_MAX_AGE (journalctl --vacuum-*); an
-#      empty TARGET_MAX_USE is 64M on the userfs and a share, and on a stick 1G, at most 10 % of its
-#      free space (target_max_use, B-352).
+#      empty TARGET_MAX_USE is 64M on the userfs and a share, and on a stick 150M, at most 10 % of
+#      its free space (target_max_use, B-352, task 197). On a stick and a share TARGET_MAX_BOOTS
+#      limits them by boots instead (cap_boot_folders).
 # Step 2 copies each file only up to its last object (copy_journal_file, B-352).
+#
+# One folder per boot on a stick and a share (task 197): occulited reads those copies with
+# journalctl --file, and named every one of them for every read - on a Pi 3 with ~420 files on its
+# stick that read the stick at GB per hour, mostly for questions about the running boot (its kernel
+# errors, the ssh logins, an addon's last lines). With a folder per boot a read of one boot names
+# that boot's files only. The folder is the boot id as journalctl prints it (32 hex digits), taken
+# from the file's header (tail_entry_boot_id at 56) - a RAM journal file holds one boot - else the
+# running boot's. journalctl -D <target> still reads them all: a folder named like an id is one it
+# descends into. Copies made before lie flat in <target>/<machine id>/ and are sorted into their
+# boots' folders once, at the next copy (sort_flat_copies). journalctl's --vacuum-size counts per
+# folder, so the size limit there removes whole boots, the oldest first, and never the running
+# one's; only when that one alone is over the limit are its oldest files vacuumed. The userfs keeps
+# its one folder: journalctl reads it through the mount over /var/log/journal, and there only the
+# machine id's folder.
 #
 # The USB stick (TARGET=usb:<label>/<directory>, e.g. usb:LOGSTICK/journal). The stick is named by
 # its filesystem label - udev's ID_FS_LABEL, the label with spaces and odd characters made "_" -
@@ -123,10 +141,14 @@ STOPPING="${STATE_DIR}/stopping"
 CLOCK_STATE=${OCCU_CLOCK_STATE:-/run/occulite/clock-state}
 CONTAINER_FILE=${OCCU_CONTAINER_FILE:-/run/systemd/container}
 CLOCK_WAIT=${OCCU_JOURNAL_CLOCK_WAIT:-240}
+BOOT_ID_FILE=${OCCU_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
+MACHINE_ID_FILE=${OCCU_MACHINE_ID_FILE:-/etc/machine-id}
+# the copies go into one folder per boot: on a stick and a share (resolve_dst)
+BY_BOOT=""
 CLOCK_POLL=5
 
 read_config() {
-  SYNC_INTERVAL="" TARGET_MAX_USE="" TARGET_MAX_AGE="" RUNTIME_MAX_USE="" TARGET=""
+  SYNC_INTERVAL="" TARGET_MAX_USE="" TARGET_MAX_AGE="" TARGET_MAX_BOOTS="" RUNTIME_MAX_USE="" TARGET=""
   # shellcheck source=/dev/null
   [ -r "${CONFIG}" ] && . "${CONFIG}"
   parse_target
@@ -229,7 +251,9 @@ share_reach() {
 # is not plugged in, and /run/occu-journal/stick records the device and mount point otherwise; a
 # share resolves without being touched (the copy reaches for it)
 resolve_dst() {
+  BY_BOOT=""
   if [ -n "${SHARE_NAME}" ]; then
+    BY_BOOT=1
     DST_NAME="the network share ${SHARE_NAME}"
     SHARE_MP="${NET_BASE}/${SHARE_NAME}"
     DST="${MEDIA_ROOT}${SHARE_MP}/${SHARE_DIR}"
@@ -242,6 +266,7 @@ resolve_dst() {
     return
   fi
   DST_NAME="the USB stick ${STICK_LABEL}"
+  BY_BOOT=1
   found=$(stick_mount "${STICK_LABEL}") || return 1
   STICK_MP=${found#* }
   DST="${MEDIA_ROOT}${STICK_MP}/${STICK_DIR}"
@@ -353,10 +378,11 @@ lock_copy() {
 
 # target_max_use: the size the copies are trimmed to. TARGET_MAX_USE when the file sets one; on a
 # USB stick an empty one - and 64M, the default until B-352, which an install that never changed it
-# carries - is 1G, but never more than 10 % of the stick's free space (what df leaves, plus what the
-# copies already take, so the limit does not shrink as they grow); 64M on the userfs and on a
-# network share, and on a stick whose space cannot be read.
-STICK_MAX_KIB=1048576
+# carries - is 150M (1G from B-352 to task 197: a stick that full was what occulited read at GB per
+# hour), but never more than 10 % of the stick's free space (what df leaves, plus what the copies
+# already take, so the limit does not shrink as they grow); 64M on the userfs and on a network
+# share, and on a stick whose space cannot be read.
+STICK_MAX_KIB=153600
 target_max_use() {
   v=$(echo "${TARGET_MAX_USE}" | tr 'm' 'M')
   if [ -n "${STICK_LABEL}" ] && { [ -z "$v" ] || [ "$v" = 64M ]; }; then
@@ -430,6 +456,173 @@ copy_journal_file() {
   cp "$1" "$2" 2>/dev/null
 }
 
+# max_boots: TARGET_MAX_BOOTS as a count of boots (1 to 9999); empty when the file sets none or
+# something else - the size limit then applies
+max_boots() {
+  n=$(echo "${TARGET_MAX_BOOTS}" | sed 's/^0*//')
+  case "$n" in ''|*[!0-9]*) return ;; esac
+  [ "${#n}" -le 4 ] && echo "$n"
+}
+
+# this_boot: the running boot's id as journalctl prints it, 32 hex digits; exit 1 when it cannot be read
+this_boot() {
+  id=$(tr -d '\n-' < "${BOOT_ID_FILE}" 2>/dev/null)
+  case "${id}" in *[!0-9a-f]*) return 1 ;; esac
+  [ "${#id}" = 32 ] || return 1
+  echo "${id}"
+}
+
+# journal_boot_id <file>: the boot of a journal file's last entry, from its header (tail_entry_boot_id,
+# 16 bytes at 56), as journalctl prints it; exit 1 for a file that is not a journal file or names none
+journal_boot_id() {
+  [ "$(head -c 8 "$1" 2>/dev/null)" = LPKSHHRH ] || return 1
+  id=$(od -An -tx1 -j 56 -N 16 "$1" 2>/dev/null | tr -d ' \n')
+  [ "${#id}" = 32 ] || return 1
+  case "${id}" in *[!0-9a-f]*|00000000000000000000000000000000) return 1 ;; esac
+  echo "${id}"
+}
+
+# journal_empty <file>: exit 0 for a journal file without a single entry (n_entries at 152)
+journal_empty() {
+  [ "$(head -c 8 "$1" 2>/dev/null)" = LPKSHHRH ] && [ "$(od -An -tu8 -j 152 -N 8 "$1" 2>/dev/null | tr -d ' ')" = 0 ]
+}
+
+# copy_folder <file in RAM>: where its copy goes - <DST>/<its boot> on a stick and a share, else the
+# folder it has in RAM (the machine id's)
+copy_folder() {
+  d=${1%/*}
+  if [ -n "${BY_BOOT}" ]; then
+    id=$(journal_boot_id "$1") || id=$(this_boot) || id=${d##*/}
+    echo "${DST}/${id}"
+  else
+    echo "${DST}/${d##*/}"
+  fi
+}
+
+# sort_flat_copies: copies made before task 197 lie flat in <DST>/<machine id>/ - the machine ids
+# of /etc/machine-id and of the RAM journal's folders. Each goes into its boot's folder, by its
+# header; one without a single entry goes; one whose boot cannot be read stays. The folder goes once
+# it is empty. Done at every copy, which costs a directory listing once the copies are sorted.
+sort_flat_copies() {
+  mids=$({ cat "${MACHINE_ID_FILE}" 2>/dev/null; for d in "${SRC}"/*/; do d=${d%/}; echo "${d##*/}"; done; } | sort -u)
+  for mid in ${mids}; do
+    case "${mid}" in *[!0-9a-f]*) continue ;; esac
+    flat="${DST}/${mid}"
+    [ -d "${flat}" ] || continue
+    moved=0
+    for f in "${flat}"/*.journal; do
+      [ -f "$f" ] || continue
+      if journal_empty "$f"; then
+        rm -f "$f"
+      elif id=$(journal_boot_id "$f") && [ "${id}" != "${mid}" ]; then
+        mkdir -p "${DST}/${id}" 2>/dev/null || continue
+        if [ -e "${DST}/${id}/${f##*/}" ]; then
+          rm -f "$f"
+        elif ! mv -f "$f" "${DST}/${id}/" 2>/dev/null; then
+          continue
+        fi
+        moved=$((moved + 1))
+      fi
+    done
+    rmdir "${flat}" 2>/dev/null
+    [ "${moved}" -gt 0 ] && echo "journal: ${moved} earlier copies on ${DST_NAME} sorted into one folder per boot"
+  done
+  return 0
+}
+
+# du_kib <path>: what it takes on disk in KiB; empty when it cannot be read
+du_kib() {
+  u=$("${DU}" -sk "$1" 2>/dev/null | awk 'NR == 1 { print $1 }')
+  case "$u" in ''|*[!0-9]*) return ;; esac
+  echo "$u"
+}
+
+# boot_folders: the boot folders under DST as "<key> <boot id>", oldest first. The key is the
+# oldest archived file's first entry - the last part of journald's name, that time in hexadecimal
+# microseconds, which sorts as text; a folder without such a file sorts first, the running boot's
+# always last.
+boot_folders() {
+  cur=$(this_boot) || cur=""
+  for d in "${DST}"/*/; do
+    d=${d%/}
+    id=${d##*/}
+    [ "${#id}" = 32 ] || continue
+    case "${id}" in *[!0-9a-f]*) continue ;; esac
+    if [ "${id}" = "${cur}" ]; then
+      key=zzzzzzzzzzzzzzzz
+    else
+      key=$(for f in "$d"/*@*-*-*.journal; do k=${f%.journal}; echo "${k##*-}"; done | grep -x '[0-9a-f]\{16\}' | sort | head -n 1)
+    fi
+    echo "${key:-0000000000000000} ${id}"
+  done | sort
+}
+
+# cap_boot_folders: the copies' limit on a stick and a share (task 197), after each copy. With
+# TARGET_MAX_BOOTS the newest that many boots stay; otherwise the oldest boots' folders go until
+# the copies fit target_max_use, and when the running boot's folder alone does not, its oldest files
+# go (journalctl --vacuum-size). The running boot's folder is never removed. TARGET_MAX_AGE then
+# removes older files from every folder (--vacuum-time). Empty boot folders go. Exit 1 when a
+# removal failed.
+cap_boot_folders() {
+  rc=0
+  removed=0
+  cur=$(this_boot) || cur=""
+  folders=$(boot_folders)
+  boots=$(max_boots)
+  if [ -n "${boots}" ]; then
+    n=$(printf '%s\n' "${folders}" | grep -c .)
+    drop=$((n - boots))
+    while read -r key id; do
+      [ "${drop}" -gt 0 ] || break
+      [ -n "${id}" ] && [ "${id}" != "${cur}" ] || continue
+      if rm -rf "${DST:?}/${id}"; then removed=$((removed + 1)); else rc=1; fi
+      drop=$((drop - 1))
+    done <<EOF
+${folders}
+EOF
+  else
+    limit=$(size_kib "$(target_max_use)")
+    total=$(du_kib "${DST}")
+    if [ -n "${limit}" ] && [ -n "${total}" ]; then
+      while read -r key id; do
+        [ "${total}" -gt "${limit}" ] || break
+        [ -n "${id}" ] && [ "${id}" != "${cur}" ] || continue
+        used=$(du_kib "${DST}/${id}")
+        if rm -rf "${DST:?}/${id}"; then
+          removed=$((removed + 1))
+          total=$((total - ${used:-0}))
+        else
+          rc=1
+        fi
+      done <<EOF
+${folders}
+EOF
+      if [ "${total}" -gt "${limit}" ] && [ -n "${cur}" ] && [ -d "${DST}/${cur}" ]; then
+        "${JOURNALCTL}" -q -D "${DST}/${cur}" "--vacuum-size=${limit}K" >/dev/null 2>&1 || rc=1
+      fi
+    fi
+  fi
+  if [ -n "${TARGET_MAX_AGE}" ]; then
+    "${JOURNALCTL}" -q -D "${DST}" "--vacuum-time=${TARGET_MAX_AGE}" >/dev/null 2>&1 || rc=1
+  fi
+  for d in "${DST}"/*/; do
+    id=${d%/}
+    id=${id##*/}
+    [ "${#id}" = 32 ] && rmdir "${d%/}" 2>/dev/null
+  done
+  [ "${removed}" -gt 0 ] && echo "journal: the copies of ${removed} earlier boot(s) removed from ${DST_NAME} ($(limit_text))"
+  return "${rc}"
+}
+
+# limit_text: the limit as the log and "limit" say it
+limit_text() {
+  if [ -n "${BY_BOOT}" ] && [ -n "$(max_boots)" ]; then
+    echo "boots $(max_boots)"
+  else
+    echo "size $(target_max_use)"
+  fi
+}
+
 copy() {  # [interval|early|manual|stop|plug|unplug]
   reason=${1:-manual}
   mkdir -p "${STATE_DIR}" || return 1
@@ -492,11 +685,11 @@ copy_locked() {  # the copy itself, with ${reason}
   elif ! mkdir -p "${DST}" 2>/dev/null; then
     err="the target ${DST} cannot be created"
   else
+    [ -n "${BY_BOOT}" ] && sort_flat_copies
     "${JOURNALCTL}" --rotate >/dev/null 2>&1 || err="journalctl --rotate failed"
     for f in "${SRC}"/*/*@*.journal; do
       [ -f "$f" ] || continue
-      d=${f%/*}
-      to="${DST}/${d##*/}"
+      to=$(copy_folder "$f")
       name=${f##*/}
       if ! mkdir -p "${to}" 2>/dev/null; then
         err="${to} cannot be created"
@@ -525,10 +718,16 @@ copy_locked() {  # the copy itself, with ${reason}
     # on the card or the stick before it leaves RAM
     sync
     while IFS= read -r f; do rm -f "$f"; done < "${list}"
-    set -- "--vacuum-size=$(target_max_use)"
-    [ -n "${TARGET_MAX_AGE}" ] && set -- "$@" "--vacuum-time=${TARGET_MAX_AGE}"
-    if ! "${JOURNALCTL}" -q -D "${DST}" "$@" >/dev/null 2>&1; then
-      [ -n "${err}" ] || err="trimming the copies on ${DST_NAME} failed"
+    if [ -n "${BY_BOOT}" ]; then
+      if ! cap_boot_folders; then
+        [ -n "${err}" ] || err="trimming the copies on ${DST_NAME} failed"
+      fi
+    else
+      set -- "--vacuum-size=$(target_max_use)"
+      [ -n "${TARGET_MAX_AGE}" ] && set -- "$@" "--vacuum-time=${TARGET_MAX_AGE}"
+      if ! "${JOURNALCTL}" -q -D "${DST}" "$@" >/dev/null 2>&1; then
+        [ -n "${err}" ] || err="trimming the copies on ${DST_NAME} failed"
+      fi
     fi
   fi
   rm -f "${list}"
@@ -640,6 +839,7 @@ detach() {  # <kernel name>
 case "${1:-}" in
   active)    active ;;
   target)    read_config; resolve_dst && echo "${DST}" ;;
+  limit)     read_config; resolve_dst; limit_text ;;
   attach|detach)
     case "${2:-}" in
       ''|*[!A-Za-z0-9]*) echo "not a block device name: '${2:-}'" >&2; exit 2 ;;
@@ -649,5 +849,5 @@ case "${1:-}" in
   copy)      copy "${2:-manual}" ;;
   interval)  read_config; interval_seconds ;;
   early-due) read_config; early_due "${2:?now}" "${3:?last}"; rc=$?; echo "${EARLY_SHARE}"; exit $rc ;;
-  *)         echo "usage: lite-journal-sync active|run|copy [interval|early|manual|stop]|interval|early-due <now> <last>|target|attach <dev>|detach <dev>" >&2; exit 2 ;;
+  *)         echo "usage: lite-journal-sync active|run|copy [interval|early|manual|stop]|interval|early-due <now> <last>|target|limit|attach <dev>|detach <dev>" >&2; exit 2 ;;
 esac
