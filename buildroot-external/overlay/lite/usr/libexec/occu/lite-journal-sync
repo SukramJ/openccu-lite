@@ -34,7 +34,7 @@
 #   3. the target is synced, and only then are the copied files removed from RAM - RAM holds only
 #      what is newer than the last copy;
 #   4. the copies are trimmed to TARGET_MAX_USE and TARGET_MAX_AGE (journalctl --vacuum-*); an
-#      empty TARGET_MAX_USE is 64M on the userfs and a share, and on a stick 150M, at most 10 % of
+#      empty TARGET_MAX_USE is 64M on the userfs and a share, and on a stick 1G, at most 10 % of
 #      its free space (target_max_use, B-352, task 197). On a stick and a share TARGET_MAX_BOOTS
 #      limits them by boots instead (cap_boot_folders).
 # Step 2 copies each file only up to its last object (copy_journal_file, B-352).
@@ -378,11 +378,12 @@ lock_copy() {
 
 # target_max_use: the size the copies are trimmed to. TARGET_MAX_USE when the file sets one; on a
 # USB stick an empty one - and 64M, the default until B-352, which an install that never changed it
-# carries - is 150M (1G from B-352 to task 197: a stick that full was what occulited read at GB per
-# hour), but never more than 10 % of the stick's free space (what df leaves, plus what the copies
-# already take, so the limit does not shrink as they grow); 64M on the userfs and on a network
-# share, and on a stick whose space cannot be read.
-STICK_MAX_KIB=153600
+# carries - is 1G (task 197 had lowered it to 150M; the one folder per boot already keeps occulited's
+# reads small, and a smaller default would trim an existing stick's copies on the update), but never
+# more than 10 % of the stick's free space (what df leaves, plus what the copies already take, so
+# the limit does not shrink as they grow); 64M on the userfs and on a network share, and on a stick
+# whose space cannot be read.
+STICK_MAX_KIB=1048576
 target_max_use() {
   v=$(echo "${TARGET_MAX_USE}" | tr 'm' 'M')
   if [ -n "${STICK_LABEL}" ] && { [ -z "$v" ] || [ "$v" = 64M ]; }; then

@@ -228,8 +228,8 @@ out=$(OCCU_DF="$T/df-stick" OCCU_DU="$T/du-stick" sh "$TOOL" copy); rc=$?
 [ -z "$(ls -A "$T/mr/media/usb1")" ] && ok "the stick with another label is not written" || bad "the other stick has: $(ls -A "$T/mr/media/usb1")"
 [ ! -e "$T/userfs" ] && ok "nothing on the userfs" || bad "the userfs was written"
 [ "$(ls "$T/run/$MID")" = system.journal ] && ok "RAM keeps only the new active file" || bad "RAM has: $(ls "$T/run/$MID")"
-! grep -q -- "-D $SD" "$T/calls" && ok "copies under the limit on the stick: nothing vacuumed (100 MB of 150M)" || bad "vacuum: $(cat "$T/calls")"
-# B-352, task 197: the default on a stick is 150M but at most 10 % of its free space plus what the
+! grep -q -- "-D $SD" "$T/calls" && ok "copies under the limit on the stick: nothing vacuumed (100 MB of 1G)" || bad "vacuum: $(cat "$T/calls")"
+# B-352: the default on a stick is 1G but at most 10 % of its free space plus what the
 # copies take; the legacy 64M counts as the default, any other value is the user's
 stick_limit() {  # stick_limit <TARGET_MAX_* line or -> <free KiB> <copies KiB> <want> <what>
   stick_setup
@@ -240,17 +240,17 @@ stick_limit() {  # stick_limit <TARGET_MAX_* line or -> <free KiB> <copies KiB> 
 stick_limit - 1000000 0 "size 97M" "10 % of a stick with 1 GB free"
 stick_limit - 900000 100000 "size 97M" "the copies count to the base: the limit does not shrink as they grow"
 stick_limit TARGET_MAX_USE=64M 1000000 0 "size 97M" "the old default 64M moves to the new one"
-stick_limit TARGET_MAX_USE=64m 50000000 0 "size 150M" "64m as well; at most 150M"
-stick_limit - 20000000 0 "size 150M" "150M on a large stick (1G until task 197)"
+stick_limit TARGET_MAX_USE=64m 50000000 0 "size 1024M" "64m as well; at most 1G"
+stick_limit - 20000000 0 "size 1024M" "1G on a large stick"
 stick_limit TARGET_MAX_USE=128M 50000000 0 "size 128M" "the user's value wins"
-stick_limit TARGET_MAX_USE=2G 50000000 0 "size 2G" "the user's value wins above 150M too"
+stick_limit TARGET_MAX_USE=2G 50000000 0 "size 2G" "the user's value wins above 1G too"
 stick_limit - 5000 0 "size 1M" "a nearly full stick: at least 1M"
 OCCU_TEST_STICK_FREE=x stick_limit - x 0 "size 64M" "a free space that cannot be read: 64M"
 stick_limit TARGET_MAX_BOOTS=5 50000000 0 "boots 5" "TARGET_MAX_BOOTS: by boots instead"
 stick_limit TARGET_MAX_BOOTS=007 50000000 0 "boots 7" "TARGET_MAX_BOOTS with leading zeros"
-stick_limit TARGET_MAX_BOOTS=x 20000000 0 "size 150M" "a TARGET_MAX_BOOTS that is not a count: the size limit"
-stick_limit TARGET_MAX_BOOTS=0 20000000 0 "size 150M" "TARGET_MAX_BOOTS=0: the size limit"
-stick_limit TARGET_MAX_BOOTS=12345 20000000 0 "size 150M" "TARGET_MAX_BOOTS above 9999: the size limit"
+stick_limit TARGET_MAX_BOOTS=x 20000000 0 "size 1024M" "a TARGET_MAX_BOOTS that is not a count: the size limit"
+stick_limit TARGET_MAX_BOOTS=0 20000000 0 "size 1024M" "TARGET_MAX_BOOTS=0: the size limit"
+stick_limit TARGET_MAX_BOOTS=12345 20000000 0 "size 1024M" "TARGET_MAX_BOOTS above 9999: the size limit"
 printf 'STORAGE=ram-sync\nTARGET_MAX_BOOTS=5\n' > "$T/journal"
 [ "$(sh "$TOOL" limit)" = "size 64M" ] && ok "the userfs keeps the size limit whatever TARGET_MAX_BOOTS says" || bad "userfs limit: $(sh "$TOOL" limit)"
 stick_setup
@@ -424,7 +424,7 @@ boots_setup 'TARGET_MAX_AGE=30d
 mkdir -p "$SD/44444444444444444444444444444444"
 sh "$TOOL" copy >/dev/null
 grep -qx -- "-q -D $SD --vacuum-time=30d" "$T/calls" && ok "age: journalctl --vacuum-time over the target, which reads every boot's folder" || bad "age: $(cat "$T/calls")"
-[ ! -e "$SD/44444444444444444444444444444444" ] && [ -d "$SD/$B1" ] && ok "an empty boot folder goes, the others stay under 150M" || bad "empty folder: $(ls "$SD")"
+[ ! -e "$SD/44444444444444444444444444444444" ] && [ -d "$SD/$B1" ] && ok "an empty boot folder goes, the others stay under 1G" || bad "empty folder: $(ls "$SD")"
 # a removal that fails is a failed trim
 setup
 boots_setup 'TARGET_MAX_BOOTS=1

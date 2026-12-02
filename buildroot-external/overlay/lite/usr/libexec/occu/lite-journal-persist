@@ -43,7 +43,7 @@
 #   PERSIST=1|0             the older setting: read as persistent / ram when STORAGE is empty
 #   SYNC_INTERVAL=6h        ram-sync: how often the copy runs (lite-journal-sync)
 #   TARGET_MAX_USE=         ram-sync: the most the copies may take; empty = 64M on the userfs and a
-#                           share, on a USB stick 150M but at most 10 % of its free space (B-352,
+#                           share, on a USB stick 1G but at most 10 % of its free space (B-352,
 #                           task 197); on a stick and a share whole boots go, the oldest first
 #   TARGET_MAX_BOOTS=       ram-sync to a stick or a share: keep the newest this many boots instead
 #                           (1-9999, the running one included); empty = by TARGET_MAX_USE (task 197)
