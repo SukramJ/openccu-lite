@@ -7,7 +7,7 @@ Zusatzsoftware mit dem Homematic Manager und zuletzt Namen, Räume und Gewerke. 
 Englisch verfügbar und hat ein helles und ein dunkles Design (Einstellungen → Design, oder wie das Betriebssystem es
 vorgibt). Jedes Bild gibt es in beiden Designs: Ihr Browser zeigt das, das zu seiner eigenen Einstellung passt.
 
-Die Bilder zeigen die Version `1.0.0-rc.0`, die Willkommensseite und die Seite Sicherung den Stand nach `1.2.1`. Die meisten sind mit erfundenen Beispieldaten entstanden: Namen, Adressen
+Die Bilder zeigen die Version `2.1.0-rc.1`. Die meisten sind mit erfundenen Beispieldaten entstanden: Namen, Adressen
 (`192.0.2.x`, `198.51.100.x`, `2001:db8::`), Seriennummern und Geräte gibt es so nicht; Seriennummern, Geräteadressen
 und SGTINs sind zusätzlich mit `X` unkenntlich gemacht. Der Homematic Manager läuft dabei mit seinen eigenen
 Beispieldaten. Von echten Systemen stammen die Lizenzen-Seite, der Startablauf und die Beispiele für
@@ -34,7 +34,7 @@ Benutzername und Passwort (mindestens acht Zeichen).
 <picture><source media="(prefers-color-scheme: dark)" srcset="02-willkommen-dunkel.png"><img alt="Willkommen" src="02-willkommen.png"></picture>
 
 Direkt danach erklärt die Willkommensseite, was openccu-lite ist (ein eigenständiges Projekt auf Basis von OpenCCU, ohne
-ReGaHSS, ohne WebUI-Programme und Homematic-Scripts) und wohin Fragen und Fehlerberichte gehören. Dann fragt sie vier
+ReGaHSS, ohne WebUI-Programme und Homematic-Scripts) und wohin Fragen und Fehlerberichte gehören. Dann fragt sie fünf
 Dinge, die sich später jederzeit auf ihrer eigenen Seite ändern lassen:
 
 1. **Der Name des Systems.** Ein neues System heißt `openccu-lite` und das Ende seiner MAC-Adresse. Jetzt ist eine
@@ -55,6 +55,10 @@ Dinge, die sich später jederzeit auf ihrer eigenen Seite ändern lassen:
    Seite zu verlassen; dafür lädt das System den Katalog und die neueste Version von GitHub. Ist er schon installiert
    (etwa nach dem Einspielen einer Sicherung), öffnet der Knopf ihn. „Weitere Addons im Katalog“ führt zu den übrigen
    Addons.
+5. **Programme und Systemvariablen.** Die Programme und Systemvariablen der CCU sind auf openccu-lite die
+   Zusatzsoftware Logic; ein Klick installiert sie, auch das ist freiwillig. Wurde das System an Ort und Stelle von einer
+   CCU oder OpenCCU gewechselt, hebt es deren Datenbank auf, und der Knopf „Programme und Systemvariablen importieren“
+   übernimmt beides daraus.
 
 ## Anmeldung
 
@@ -70,21 +74,29 @@ GitHub.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="04-status-dunkel.png"><img alt="Status" src="04-status.png"></picture>
 
-Die Startseite nach der Anmeldung. Oben der Name des Systems mit der Version von openccu-lite und der Plattform, dazu
-Betriebszeit, Last, Funkmodus und Zeitzone. Darunter, wenn es welche gibt, die **Warnungen** des Systems (etwa ein
-Sicherungsziel auf dem System selbst oder ein Zertifikat, das bald abläuft), jede mit einem Link auf die Seite, die das
-Problem behebt, und mit der Möglichkeit, sie für eine Weile stummzuschalten.
+Die Startseite nach der Anmeldung, im Bild auf einem Raspberry Pi 4. Oben der Name des Systems mit der Version von
+openccu-lite und der Plattform, dazu Betriebszeit, Last, Funkmodus und Zeitzone. Darunter, wenn es welche gibt, die
+**Warnungen** des Systems (etwa ein Sicherungsziel auf dem System selbst, ein Zertifikat, das bald abläuft, eine neue
+Version im Update-Kanal oder die Meldungen einer Zusatzsoftware), jede mit einem Link auf die Seite, die das Problem
+behebt, und mit der Möglichkeit, sie für eine Weile stummzuschalten.
 
 - **Servicemeldungen** der Geräte, nach Art zusammengefasst: gestörte Kommunikation, schwache Batterie und Ähnliches.
   „Alle anzeigen“ klappt die Liste auf, mit Bild und Name des Geräts, Raum, Schnittstelle und seit wann; Meldungen,
   die sich bestätigen lassen, bestätigt ein Klick, auch alle auf einmal.
-- **Auslastung:** Arbeitsspeicher und Last mit ihrem Verlauf über eine Stunde, sechs oder 24 Stunden, jeder
+- **Auslastung:** Arbeitsspeicher und Last mit ihrem Verlauf über eine Stunde, sechs oder 24 Stunden; auf einem
+  Raspberry Pi die **Temperatur** des Prozessors mit seinem Takt und ob seit dem Start Unterspannung oder eine
+  Drosselung auftrat (mit Zeitpunkt und Dauer im Verlauf), auf einem System mit USB-SSD auch deren Temperatur; jeder
   Datenträger mit seinen Partitionen, seiner Schreiblast und unter „Details“ seiner Gesundheit (Alter, Abnutzung und
-  Fehler etwa einer SD-Karte; auf einer VM überwacht das der Host), und je Funkmodul **Duty Cycle** und **Carrier
+  Fehler etwa einer SD-Karte; auf einer VM überwacht das der Host); und je Funkmodul **Duty Cycle** und **Carrier
   Sense**.
-- **Komponenten:** die Funk-Schnittstellen mit ihrem Modul, ihren Ereignissen pro Minute und ihren Abonnenten,
-  verfügbare Gerätefirmware, das Zertifikat und die installierte Zusatzsoftware mit ihren Updates; jede Kachel führt
-  auf ihre Seite.
+- **Komponenten:** die Funk-Schnittstellen (BidCos-RF, HmIP-RF, VirtualDevices) mit ihrem Modul, ihren Ereignissen
+  pro Minute und ihren Abonnenten, verfügbare Gerätefirmware, das Zertifikat und die installierte Zusatzsoftware mit
+  ihren Updates; jede Kachel führt auf ihre Seite.
+- **Schreibbefehle per Funk:** jeder Befehl, den ein Programm über das System an ein Funkgerät schickt, kostet
+  Funkzeit. Die Tabelle zählt sie je Programm (API-Token) und Konto über eine Stunde, sechs oder 24 Stunden, mit dem
+  Anteil der Befehle, die nichts ändern, weil der Wert schon gesetzt war, und darunter dem Duty Cycle je Funkmodul. Ein
+  Programm, das viele Befehle sendet oder hinter einem Anstieg des Duty Cycle steht, bekommt einen Hinweis oder eine
+  Warnung; gebremst oder abgelehnt wird nichts.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="69-status-servicemeldungen-dunkel.png"><img alt="Servicemeldungen auf der Statusseite" src="69-status-servicemeldungen.png"></picture>
 
@@ -122,6 +134,14 @@ Die Bedienung eines Rollladens: Auf, Stoppen und Ab, die Position und, bei einer
 
 Ein Gewerk sammelt Kanäle aus allen Räumen, hier die Heizung: eine **Heizgruppe**, ein Heizkörperthermostat mit der
 Öffnung seines Ventils und ein Wandthermostat mit der Luftfeuchte.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="75-bedienung-variablen-dunkel.png"><img alt="Systemvariablen und ein Programm" src="75-bedienung-variablen.png"></picture>
+
+Ist die Zusatzsoftware Logic installiert, lassen sich ihre **Systemvariablen** und **Programme** wie Kanäle in Räume
+und Gewerke legen: hier ein Gewerk „Haus“ mit Anwesenheit, Regen, einem Heizmodus, einer Solltemperatur, einem
+Hinweistext und einem Alarm. Ein Klick auf die Kachel ändert den Wert; ein Programm startet der Knopf auf seiner
+Kachel. Gerätedaten ohne eigene Bedienung (etwa Messwerte von Eigenbau-Geräten) zeigt eine Kachel mit ihren Werten.
+Zusatzsoftware kann außerdem eigene Ansichten in die linke Spalte der Bedienung legen.
 
 Auf dem Telefon wird aus dem Baum links eine Schublade hinter einem runden Knopf. Wie Kanäle zu Namen, Räumen und
 Gewerken kommen, zeigt der Abschnitt [Namen, Räume und Gewerke](#namen-räume-und-gewerke). Unter Einstellungen lässt
@@ -180,10 +200,13 @@ Die drei Arten von Schlüsseln:
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="11-netzwerk-dunkel.png"><img alt="Netzwerk" src="11-netzwerk.png"></picture>
 
-Jede Netzwerkschnittstelle mit Verbindung, MAC-Adresse und Treiber, darunter IPv4 und IPv6 je Schnittstelle: die
-aktuellen Adressen und die Einstellung (DHCP oder statisch; für IPv6 aus, SLAAC, DHCPv6 oder statisch). Ein Raspberry
-Pi mit WLAN bekommt hier auch das **WLAN**: Land, bevorzugte Schnittstelle, Netz und Modus. Unten **Namensauflösung**
-(Hostname, DNS-Server) und **Zeit** (Zeitzone, NTP-Server, Abgleich mit der Uhr des Browsers oder von Hand).
+Jede Netzwerkschnittstelle mit Verbindung, MAC-Adresse und Treiber, eine Ethernet-Schnittstelle auch mit ihrer
+Geschwindigkeit (automatisch, oder fest 100 Mbit/s für ein Kabel, das mehr nicht hergibt); darunter IPv4 und IPv6 je
+Schnittstelle: die aktuellen Adressen und die Einstellung (DHCP oder statisch; für IPv6 aus, SLAAC, DHCPv6 oder
+statisch). Ein Raspberry Pi mit WLAN bekommt hier auch das **WLAN**: Land, bevorzugte Schnittstelle, Netz und Modus.
+Unten **Namensauflösung** (Hostname, die verwendeten DNS-Server und ob sie vom DHCP kommen oder von Hand eingetragen
+sind) und **Zeit** (Zeitzone, die verwendeten NTP-Server vom DHCP oder von Hand, Abgleich mit der Uhr des Browsers oder
+von Hand).
 
 ### Firewall
 
@@ -208,10 +231,12 @@ Alles, womit andere Programme auf das System zugreifen:
   die eingeschalteten Ports hereinlässt.
 - **lite-rpc**, die neue Schnittstelle: XML-RPC und JSON-RPC mit API-Tokens und Ereignissen über SSE oder WebSocket,
   mit den gerade offenen Streams.
-- **API-Tokens** für Programme, mit Berechtigungen (Scopes), Ablaufdatum und erlaubten Adressen; auf Wunsch dürfen
-  Programme selbst um einen Token bitten, den Sie dann freigeben.
+- **API-Tokens** für Programme, mit Berechtigungen (Scopes), Ablaufdatum, erlaubten Adressen und den Schreibbefehlen
+  per Funk, die das Programm gesendet hat; auf Wunsch dürfen Programme selbst um einen Token bitten, den Sie dann
+  freigeben.
 - **RPC-Trace**, der den RPC-Verkehr für eine Weile ins Protokoll schreibt.
-- **SSH:** ein- und ausschalten, offene Sitzungen, die Schlüssel für `root` und das Root-Passwort.
+- **SSH:** ein- und ausschalten, offene Sitzungen (mit Passwort oder mit welchem Schlüssel angemeldet), die Schlüssel
+  für `root` und das Root-Passwort.
 
 ### Vertrauensspeicher
 
@@ -298,12 +323,13 @@ Der Startablauf zeigt, wann beim Systemstart welcher Dienst gestartet wurde (Beg
 war (Ende des Balkens), auf einer Zeitachse ab dem Einschalten; oben die Dauer von Kernel und Userspace und die
 langsamste Unit. Sie können einen früheren Systemstart wählen, mit dem vorigen vergleichen, nach Units suchen, die
 kritische Kette anzeigen und das Diagramm exportieren. Das Bild stammt von einem echten System, einem Raspberry Pi 4:
-Die Zusatzsoftware (`addon-hm2mqtt`, `addon-hmm`, `addon-mosquitto`, `addon-openccu-loom`, `addon-redmatic`) startet
-nach etwa 20 Sekunden, **vor** `rfd` und `hmipserver`, und `hmipserver` ist erst nach gut 55 Sekunden bereit. Das ist
-der **frühe Start der Zusatzsoftware** (Zusatzsoftware → Start der Zusatzsoftware): Addons, die damit umgehen können,
-dass die Funk-Schnittstellen noch nicht bereit sind, starten vor ihnen und verbinden sich, sobald die Schnittstellen da
-sind. So sind etwa Node-RED oder der Homematic Manager schon erreichbar, während `hmipserver` noch lädt, und das System
-ist insgesamt früher nutzbar.
+`rfd` und `hmipserver` starten nach gut 20 Sekunden, und `rfd` ist nach knapp 30 Sekunden bereit, `hmipserver` erst
+nach fast einer Minute. Die Zusatzsoftware (`addon-hmm`, `addon-logic`, `addon-redmatic` und andere) startet schon nach
+etwa 24 Sekunden, lange **bevor** `hmipserver` bereit ist. Das ist der **frühe Start der Zusatzsoftware**
+(Zusatzsoftware → Start der Zusatzsoftware): Addons, die damit umgehen können, dass die Funk-Schnittstellen noch nicht
+bereit sind, starten vor ihnen und verbinden sich, sobald die Schnittstellen da sind. So sind etwa Node-RED oder der
+Homematic Manager schon erreichbar, während `hmipserver` noch lädt, und das System ist insgesamt früher nutzbar. Ein
+Addon, das den frühen Start nicht unterstützt, wartet auf die Schnittstellen, im Bild `addon-homebrew`.
 
 Wie der Start abläuft, wie sich Units bearbeiten lassen und was bei einem Update passiert:
 [Start, Update und Recovery](../boot.md).
@@ -314,8 +340,9 @@ Wie der Start abläuft, wie sich Units bearbeiten lassen und was bei einem Updat
 
 Das Systemprotokoll (Journal) mit Filtern nach Text, Herkunft, Unit, Quelle, Bereich, Schwere und Zeit, live oder
 von einem früheren Systemstart, und zum Herunterladen; beim Scrollen lädt die Seite das ganze Protokoll seit dem Start
-nach. Das Zahnrad öffnet die Einstellungen: die Protokollstufen der Funkdienste und von occulited, wo und wie lange das
-Journal gespeichert wird und wo der Verlauf der Messwerte liegt.
+nach; zwei Knöpfe springen an den Anfang und an das Ende. Das Zahnrad öffnet die Einstellungen mit zwei Reitern: die
+Protokollstufen der Funkdienste und von occulited, und wo und wie lange das Journal gespeichert wird. Wie der Start
+abläuft und was das Protokoll eines früheren Starts zeigt: [Start, Update und Recovery](../boot.md#protokoll).
 
 #### Protokoll-Einstellungen
 
@@ -348,20 +375,14 @@ Frage (unter System → Speicher eingerichtet). Das Journal bleibt dann im RAM u
 SD-Karte gar nicht beschrieben, und das Protokoll überlebt auch den Tausch der Karte. Die Liste zeigt je Ziel, ob es
 bereit ist, wie viel Platz frei ist und wofür es schon verwendet wird.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="49-protokoll-verlauf-dunkel.png"><img alt="Verlauf der Messwerte" src="49-protokoll-verlauf.png"></picture>
-
-**Verlauf:** die Messwerte, aus denen die Statusseite und die Bedienung ihre Verläufe zeichnen (Auslastung, Duty Cycle,
-Temperaturen, Bewegungen …). Wie das Journal kann der Verlauf nur im RAM liegen, in einem Intervall auf das Userfs
-kopiert oder dauerhaft dort geschrieben werden, auch auf einem USB-Stick oder einer Freigabe. Darunter, welche
-Datenpunkte der Geräte aufgezeichnet werden, mit der Möglichkeit, weitere hinzuzunehmen oder einzelne auszuschließen.
-
 ### Speicher
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="22-speicher-dunkel.png"><img alt="Speicher" src="22-speicher.png"></picture>
 
 Angesteckte **USB-Sticks** (formatieren, sicher entfernen, und wofür sie gerade verwendet werden) und
 **Netzwerkfreigaben** (SMB oder NFS), die das System einhängt, etwa als Ziel für Sicherungen, die Kopien des Journals
-oder den Verlauf.
+oder den Verlauf. Auf Wunsch prüft und repariert das System beim Einstecken das Dateisystem eines Sticks, der nicht
+sauber ausgehängt wurde, bevor etwas den Stick benutzt.
 
 **Schreibzugriffe** zeigt für jeden Datenträger, wie viel seit dem Start des Systems, in der letzten Stunde und in den
 letzten 24 Stunden geschrieben wurde. Eine SD-Karte und ein eMMC altern mit jedem Schreibvorgang; schreibt das System
@@ -370,15 +391,33 @@ im Schnitt viel auf eine davon, nennt ein Hinweis die Dienste, die das meiste ge
 dazu, was der Kernel selbst schreibt (vor allem die Journale der Dateisysteme) und was Läufe geschrieben haben, die
 zwischen zwei Ablesungen geendet haben. Nach einem Neustart des Systems beginnen die Zahlen von vorn.
 
+**Schreibverhalten des Systemspeichers:** wie oft auf den Systemspeicher geschrieben wird, ohne dass ein Programm es
+verlangt: Zeitstempel von Dateien später schreiben (lazytime) und wie lange Änderungen höchstens im Arbeitsspeicher
+warten (5 bis 120 Sekunden). Was ein Programm selbst ausschreibt, etwa Einstellungen und Gerätenamen, ist in jedem
+Fall sofort auf dem Speicher.
+
+**Verlauf und Gerätewerte:** die Messwerte, aus denen die Statusseite und die Bedienung ihre Verläufe zeichnen, der
+letzte Wert jedes Gerätedatenpunkts dieser Karten und die letzte Verwendung der API-Tokens. „Auf den Systemspeicher
+schreiben“ wählt, wann sie aus dem RAM auf den Speicher gehen: sofort, in einem Intervall von fünf Minuten bis 24
+Stunden oder nur beim Herunterfahren; je seltener, desto weniger Schreibvorgänge, desto mehr verliert ein Stromausfall.
+Auf den Produkten mit SD-Karte ist ein Intervall die Voreinstellung, auf der VM „Sofort“. Der Funk- und der
+Systemverlauf lassen sich einzeln abschalten; die Datei kann statt im Systemspeicher in einem anderen Ordner liegen,
+ein USB-Stick nimmt eine Kopie. Darunter, welche Datenpunkte der Geräte aufgezeichnet werden, mit der Möglichkeit,
+weitere hinzuzunehmen oder einzelne auszuschließen.
+
 ### Sicherung
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="23-sicherung-dunkel.png"><img alt="Sicherung" src="23-sicherung.png"></picture>
 
 - **Verschlüsselung:** mit einem Wiederherstellungsschlüssel werden Sicherungen verschlüsselt; ohne ihn enthält eine
   Sicherung jeden Schlüssel des Systems im Klartext.
-- **Sicherung erstellen:** eine Sicherung sofort herunterladen.
+- **Sicherung erstellen:** eine Sicherung sofort herunterladen; darunter, wann zuletzt automatisch, von Hand, im
+  Browser und von einem Programm gesichert wurde.
+- **Daten der Zusatzsoftware in der Sicherung:** Zusatzsoftware, die ihre Daten für die Sicherung selbst
+  zusammenstellt, mit der ungefähren Größe und dem letzten Lauf; große Daten kommen nur mit, wenn Sie sie auswählen.
 - **Sicherungsziele:** jede Nacht automatisch auf ein USB-Verzeichnis, eine Netzwerkfreigabe oder einen SSH-Server
-  (SFTP), mit Test, „Jetzt sichern“ und der Liste der Sicherungen dort. Von einem Server oder NAS aus holt
+  (SFTP), mit Test, „Jetzt sichern“ und der Liste der Sicherungen dort. Weitere Ziele, etwa Cloud-Speicher, kann
+  Zusatzsoftware anbieten. Von einem Server oder NAS aus holt
   [occulite-backup](https://github.com/openccu-lite/occulite-backup) die Sicherung mit einem API-Token ab.
 - **Sicherung einspielen oder importieren:** eine Sicherung hochladen und prüfen; der Abschnitt „Diese Datei“ sagt,
   was sie ist und was sie enthält. Eine Sicherung von openccu-lite wird eingespielt („Auf dieses System einspielen“)
@@ -396,15 +435,28 @@ zwischen zwei Ablesungen geendet haben. Nach einem Neustart des Systems beginnen
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="24-updates-dunkel.png"><img alt="Updates" src="24-updates.png"></picture>
 
-- **Systemaktualisierung:** die installierte Version, die Prüfung auf ein neues Release (auf Wunsch täglich), die
-  Versionshinweise einer neuen Version und das Hochladen eines Update-Pakets. Was bei einem Update Schritt für Schritt
-  passiert: [Das Update](../boot.md#das-update).
+- **Systemaktualisierung:** die installierte Version, die Prüfung auf ein neues Release (auf Wunsch täglich) im
+  gewählten **Update-Kanal** (Stabil: nur Releases; Beta: auch Vorabversionen; Dev: auch Entwicklerversionen), die
+  Versionshinweise einer neuen Version, „Herunterladen und bereitstellen“ mit Fortschrittsbalken und das Hochladen eines
+  Update-Pakets. Eine bereitgestellte Datei wird ganz gelesen und geprüft, bevor das System neu startet; nach dem
+  Update meldet die Seite, ob es gelungen ist. Was bei einem Update Schritt für Schritt passiert:
+  [Das Update](../boot.md#das-update).
 - **Funk-Firmware:** die Firmware des Funkmoduls, mitgelieferte und hochgeladene Versionen, Flashen, Upgrade und
   Downgrade.
 - **Gerätefirmware:** die angelernten Gerätetypen mit der installierten Firmware und der neuesten Version bei eQ-3, je
   Typ alle verfügbaren Versionen, Hinweise und Änderungsprotokoll der Firmware, und das Hochladen eigener
   Firmware-Pakete. Eine heruntergeladene Firmware erreicht die Geräte erst, wenn Sie sie bereitstellen (oder
   automatisch, wenn „Automatisch bereitstellen“ an ist); „Zurückhalten“ hält sie zurück.
+
+#### Während des Updates
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="76-update-recovery-dunkel.png"><img alt="Update im Recovery-System" src="76-update-recovery.png"></picture>
+
+Installiert wird das Update im Recovery-System. Eine Seite der Weboberfläche, die dabei offen bleibt, zeigt das mit
+einem Balken unter der Kopfleiste, sperrt das Menü und zeigt jeden Schritt der Installation mit seinem Fortschritt; auf
+Wunsch auch die Ausgabe der Installation. Ist das System wieder da, kehrt die Seite von selbst zurück. Die Schritte
+erklärt [Das Update](../boot.md#das-update), das Recovery-System
+[Das Recovery-System](../boot.md#das-recovery-system).
 
 ### Hardware
 
@@ -431,8 +483,9 @@ wo das System den Teil hat.
 
 ## Beispiele für Funk-Konfigurationen
 
-Wie Schnittstellen und LAN-Geräte bei einer bestimmten Hardware aussehen, zeigen diese Bilder von echten Systemen mit
-`1.0.0-rc.0`. Seriennummern, SGTINs, Funkadressen, MAC- und IP-Adressen sind unkenntlich gemacht.
+Wie Schnittstellen und LAN-Geräte bei einer bestimmten Hardware aussehen, zeigen diese Bilder von echten Systemen: das
+erste Beispiel mit `2.1.0-rc.1`, die beiden anderen noch mit `1.0.0-rc.0` (die Seiten sehen seitdem fast gleich aus).
+Seriennummern, SGTINs, Funkadressen, MAC- und IP-Adressen sind unkenntlich gemacht.
 
 ### HmIP-RFUSB mit einem HmIP-Access-Point
 
@@ -521,9 +574,11 @@ für Reparaturen und das Einspielen von Firmware-Images gedacht ist.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="30-zusatzsoftware-dunkel.png"><img alt="Zusatzsoftware" src="30-zusatzsoftware.png"></picture>
 
-Installierte Addons und der **Katalog** auf einer Seite. Jede Karte zeigt Version, Zustand und Hinweise: ob das Addon
-eingesperrt unter einem eigenen Benutzer oder als `root` läuft, ob es seine Anforderungen deklariert hat, ob es einen
-API-Token bekommt. Von hier aus öffnen Sie die Oberfläche eines Addons und seine Einstellungen, installieren Updates
+Installierte Addons und der **Katalog** auf einer Seite. Jede Karte zeigt Version (eine Vorabversion mit einem farbigen
+Etikett), Zustand und Hinweise: ob das Addon eingesperrt unter einem eigenen Benutzer oder als `root` läuft, ob es
+seine Anforderungen deklariert hat, ob es einen API-Token bekommt. Darunter eine kurze Beschreibung und die
+**Schlagworte** des Katalogs als Symbole; „Details“ zeigt, was das Addon technisch tut. Über der Liste filtern ein
+Suchfeld, die Schlagworte und „Nur installierte“. Von hier aus öffnen Sie die Oberfläche eines Addons und seine Einstellungen, installieren Updates
 und springen zu seinem Dienst, seinem Protokoll und seinen Firewall-Regeln. Katalogeinträge, die noch nicht
 installiert sind, installiert ein Klick. „Nach Updates suchen“ fragt den Katalog und die Addons selbst.
 
@@ -614,8 +669,9 @@ mit, mit Filtern und einem Zähler je Gerät.
 ## Namen, Räume und Gewerke
 
 Namen, Räume und Gewerke pflegen Sie direkt in der **Bedienung**; eine eigene Namensseite gibt es nicht. Die beiden
-Knöpfe unten in der linken Spalte öffnen die Kanäle, die noch keinem Raum und Gewerk zugeordnet sind, und die
-Verwaltung der Räume und Gewerke:
+Knöpfe unten in der linken Spalte öffnen die Kanäle, die noch keinem Raum und Gewerk zugeordnet sind (mit einem
+Textfilter und, wo Logic installiert ist, auch den Systemvariablen und Programmen), und die Verwaltung der Räume und
+Gewerke:
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="38-namen-raeume-dunkel.png"><img alt="Räume und Gewerke" src="38-namen-raeume.png"></picture>
 
