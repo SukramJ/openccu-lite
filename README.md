@@ -60,9 +60,10 @@ Funkmodulerkennung wurden von Grund auf neu gestaltet.
   Alternativen bereit, die sich auch nebeneinander nutzen lassen. openccu-lite ist freie Software, ausgenommen die
   Komponenten von eQ-3 unter deren Lizenz (HMSL). Beiträge und Pull Requests sind willkommen.
 - **Kontrolle.** Das System gibt Einblick, statt Entscheidungen still zu treffen: Firmware-Updates für HmIP-Geräte
-  werden nur bereitgestellt, wenn man es will. Neustarts, Updates und Wiederherstellungen zeigen Fortschritt und die
-  Zeit, bis das System wieder da ist, und die Statusseite sammelt Warnungen mit dem Weg zur Abhilfe, Servicemeldungen,
-  Auslastung und den Zustand der Komponenten. Details: [Rundgang](docs/walkthrough/README.md).
+  werden nur bereitgestellt, wenn man es will. Uploads zeigen Fortschritt und Restzeit; Neustarts, Updates und
+  Wiederherstellungen zeigen Fortschritt und die Zeit, bis das System wieder da ist. Die Statusseite sammelt Warnungen
+  mit dem Weg zur Abhilfe, Servicemeldungen, Auslastung und den Zustand der Komponenten. Details:
+  [Rundgang](docs/walkthrough/README.md).
 - **Zeitgemäß.** Eine neu entwickelte Weboberfläche statt der alten CCU-WebUI: schnell, auf dem Handy bedienbar, mit
   hellem und dunklem Design, auf Deutsch und Englisch. Der Log-Viewer zeigt das Journal pro Boot oder über alle Boots
   (frühere Boots, wenn das Journal dauerhaft gespeichert wird), filtert unter anderem nach Bereich, folgt neuen

@@ -57,9 +57,10 @@ detection have been redesigned from the ground up.
   used side by side. openccu-lite is free software, except for eQ-3's components under their license (HMSL).
   Contributions and pull requests are welcome.
 - **Control.** The system gives insight instead of deciding quietly: firmware updates for HmIP devices are deployed
-  only when you want them. Reboots, updates and restores show their progress and the time until the system is back,
-  and the Status page gathers the warnings with the way to fix them, the service messages, the load and the state of
-  the components. Details: [walkthrough](docs/walkthrough/README.md) (German).
+  only when you want them. Uploads show their progress and the time left; reboots, updates and restores show their
+  progress and the time until the system is back. The Status page gathers the warnings with the way to fix them, the
+  service messages, the load and the state of the components. Details: [walkthrough](docs/walkthrough/README.md)
+  (German).
 - **Modern.** A newly developed web interface instead of the old CCU WebUI: fast, usable on a phone, with a light
   and a dark design, in German and English. The log viewer shows the journal per boot or across all boots (earlier
   boots when the journal is kept on storage), filters by area among other things, follows new entries live, loads
