@@ -6,6 +6,7 @@
 # tagged .nobackup (createBackup.sh's tar --exclude-tag=.nobackup keeps the directory and the tag).
 # That is where the addons keep their program - Mosquitto's bin/, lib/, www/, Homematic Manager's
 # app/, bin/, www/, RedMatic's bin/, lib/, ... unless its settings say "full" - so after a restore
+# onto another system (the same system keeps its tagged directories, S05CheckBackupRestore)
 # such an addon is back by its rc.d entry, settings and data alone, and its start fails ("wrapper
 # without its script"). This check keeps the unit from starting then: an ExecCondition= that exits
 # 1 leaves the unit inactive and skipped, not failed, and occulited's Addons page and Status name the

@@ -4,6 +4,36 @@
 # Startup script to check for a backup restore
 #
 
+# remove everything in a directory but the directories tagged with a .nobackup file and the way
+# to them; at the top (/usr/local) also keep tmp and lost+found. A backup (createBackup.sh, tar
+# --exclude-tag=.nobackup) carries a tagged directory and its tag but not its contents, so a
+# restore that removed them would lose what no backup can bring back: the backups of a nightly
+# backup target on the userfs (/media/usb0 -> /usr/local/sdcard on the ova and LXC), the logs, an
+# addon's program files. Paths are never word-split: no find | while read.
+clear_userfs() {
+  local entry
+  for entry in "${1}"/* "${1}"/.[!.]* "${1}"/..?*; do
+    [[ -e "${entry}" ]] || [[ -L "${entry}" ]] || continue
+    if [[ "${2:-}" = "top" ]]; then
+      case "${entry##*/}" in
+        tmp|lost+found) continue ;;
+      esac
+    fi
+    if [[ -d "${entry}" ]] && [[ ! -L "${entry}" ]]; then
+      # tagged: keep it whole
+      if [[ -e "${entry}/.nobackup" ]] || [[ -L "${entry}/.nobackup" ]]; then
+        continue
+      fi
+      # a tagged directory further down: keep the way to it
+      if [[ -n "$(find "${entry}" -mindepth 2 -name .nobackup 2>/dev/null | head -n 1)" ]]; then
+        clear_userfs "${entry}"
+        continue
+      fi
+    fi
+    rm -rf "${entry}"
+  done
+}
+
 # function to check if a backup should be restored that had been placed in /usr/local/tmp
 # in addition to /usr/local/.doBackupRestore being present and empty
 check_backup_restore() {
@@ -14,8 +44,9 @@ check_backup_restore() {
   fi
 
   if [[ -f /usr/local/tmp/usr_local.tar.gz ]]; then
-    # now remove the whole /usr/local, but keep /usr/local/tmp
-    find /usr/local -not -name tmp -not -name "lost+found" -mindepth 1 -maxdepth 1 -exec rm -rf {} \;
+    # now remove the whole /usr/local, but keep /usr/local/tmp and the directories tagged
+    # .nobackup (no backup carries their contents)
+    clear_userfs /usr/local top
 
     # unarchive the backup archive to restore everything
     tar -C / --warning=no-timestamp --no-same-owner -xf /usr/local/tmp/usr_local.tar.gz

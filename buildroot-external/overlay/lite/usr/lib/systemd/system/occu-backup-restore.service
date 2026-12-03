@@ -12,6 +12,10 @@ ExecStartPre=-/usr/libexec/occu/lite-psplash boot S05CheckBackupRestore
 # the machine ID: a restore takes the backup's; one without an ID leaves the system its own
 # (lite-machine-id, restore-pre/-post)
 ExecStartPre=-/usr/libexec/occu/lite-machine-id restore-pre
+# the restore keeps the directories tagged .nobackup (the local backups among them), but a
+# restore still logs everyone out: occulited's session store (tagged as well) goes when a restore
+# is pending - the backup's users, passwords and roles are what counts after it
+ExecStartPre=-/bin/sh -c 'if [ -r /usr/local/.doBackupRestore ] && [ -f /usr/local/tmp/usr_local.tar.gz ]; then rm -rf /usr/local/etc/occulite/sessions; fi'
 ExecStart=/etc/init.d/S05CheckBackupRestore.script start
 ExecStartPost=-/usr/libexec/occu/lite-machine-id restore-post
 ExecStartPost=-/usr/libexec/occu/lite-psplash done S05CheckBackupRestore

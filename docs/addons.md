@@ -56,10 +56,16 @@ restart later on does not wait. A change takes effect at the next boot. How the 
 A backup is what a CCU backup is: all of `/usr/local`, except the contents of every directory that
 holds a `.nobackup` file (the directory and the file are kept). Most addons put that file into their
 program directories — Mosquitto into `bin`, `lib`, `www`; Homematic Manager into `app`, `bin`, `www`;
-RedMatic into `bin`, `lib`, `www` and more, unless its settings ask for a full backup — so a restore
-brings such an addon back with its settings and data but without its program, exactly as on a CCU.
+RedMatic into `bin`, `lib`, `www` and more, unless its settings ask for a full backup — so a backup
+holds such an addon's settings and data but not its program, exactly as on a CCU.
 
-Such an addon is **not started** after the restore: every addon unit's `ExecCondition=` runs
+A restore replaces everything under `/usr/local` except the directories tagged `.nobackup`: the system
+keeps their contents (and the backup brings none). Restored onto the **same system**, an addon that
+was installed there keeps its program and starts as before. An addon the backup does not hold keeps
+only its tagged directories (its program files), not its settings, and is not installed any more.
+
+Restored onto **another system** (or after a factory reset), the program is missing, and such an
+addon is **not started** after the restore: every addon unit's `ExecCondition=` runs
 `lite-addon-payload <id>`, which finds the addon-rc wrapper's script missing (or linked to nothing),
 or every tagged program directory holding nothing but its tag (`tmp`, `cache` and what is under
 `var` are caches and do not count). The unit is then *skipped*, never *failed*, with one journal

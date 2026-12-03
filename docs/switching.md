@@ -137,7 +137,10 @@ and what it holds, and offers the one way that fits it:
   this backup*.
 - **A backup of openccu-lite is restored** (*Restore onto this system*, then *Restore and reboot*): everything under
   `/usr/local` is replaced, the paired devices and keys, the names, the addons with their settings, the network and
-  every other setting, and the users and API tokens. The administrator created before the restore is gone.
+  every other setting, and the users and API tokens. The administrator created before the restore is gone, and
+  everyone logs in again. What the system keeps are the folders marked `.nobackup`, which no backup holds: the backups
+  of a nightly backup folder on the system itself (on the virtual appliance and in a container `/media/usb0/backup`),
+  the logs, the programs of the installed addons.
 
 **A non-default BidCos security key** comes along as it is; the BidCos devices keep working. The Backup page asks for
 its passphrase only to check it, and never stores it. A wrong or skipped passphrase (*Skip - I do not know it*) does

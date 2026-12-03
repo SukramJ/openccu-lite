@@ -162,6 +162,7 @@ jobs:
           sh scripts/testcases/lite-link-apply-test.sh
           sh scripts/testcases/lite-default-hostname-test.sh
           sh scripts/testcases/lite-backup-version-test.sh
+          sh scripts/testcases/lite-restore-nobackup-test.sh
           sh scripts/testcases/occu-addons-generator-test.sh
           sh scripts/testcases/lite-addon-delay-test.sh
           sh scripts/testcases/lite-addon-own-test.sh
