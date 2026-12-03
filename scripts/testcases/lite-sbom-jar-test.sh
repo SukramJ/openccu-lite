@@ -14,6 +14,8 @@
 #    metadata names; a library in both in the same version is listed once, in another version
 #    (bcprov: the list 1.82, the metadata 1.83) the metadata's version is kept beside the list's (B-379).
 # 3. A JAR with neither a list nor metadata is a gap (jar-empty); a file that is no JAR adds nothing.
+# 4. Bouncy Castle bundled without its metadata (OpenCCU-Base 2.0's HMIPServer.jar and HMServer.jar): its four
+#    artifacts by a class each, in the version its provider class announces; never beside its own metadata.
 #
 # Usage: sh scripts/testcases/lite-sbom-jar-test.sh    (from the fork's checkout)
 set -u
@@ -90,7 +92,7 @@ sect() { awk -v s="[$1]" 'index($0, s) == 1 {on=1; print; next} /^\[/ {on=0} on'
 
 # --- 1. the layout without a list
 sect maven-only > "$T/m"
-[ "$(grep -c '^  pkg:' "$T/m")" = 5 ] && ok "maven-only: five libraries from the metadata" || { fail "maven-only: count"; cat "$T/m"; }
+[ "$(grep -c '^  pkg:' "$T/m")" = 9 ] && ok "maven-only: five libraries from the metadata, four shaded" || { fail "maven-only: count"; cat "$T/m"; }
 grep -q 'de\.eq3' "$T/m" && fail "maven-only: the JAR's own module listed as a library" || ok "maven-only: the JAR's own module is not a library"
 has "  pkg:maven/io.netty/netty-common@4.2.5.Final name=Netty/Common lic=Apache-2.0 url= unlicensed=False" \
 	&& ok "maven-only: netty-common - the version from pom.properties, the name from pom.xml, the licence from the group table" || { fail "maven-only: netty-common"; cat "$T/m"; }
@@ -121,8 +123,16 @@ has "[list] errors=[]" && ok "list: no gap" || { fail "list: errors"; cat "$T/l"
 # --- 3. neither
 has "[neither] errors=['jar-empty']" && ok "a JAR with neither a list nor metadata is a gap (jar-empty)" || { fail "neither"; sect neither; }
 [ "$(sect neither | grep -c '^  pkg:')" = 0 ] && ok "a file that is no JAR adds nothing" || fail "neither: libraries"
-has "[no-info] errors=['jar-info']" && [ "$(sect no-info | grep -c '^  pkg:')" = 5 ] \
+has "[no-info] errors=['jar-info']" && [ "$(sect no-info | grep -c '^  pkg:')" = 9 ] \
 	&& ok "a missing JARLICENSEINFO.txt stays a gap, the metadata is read all the same" || { fail "no-info"; sect no-info; }
+# --- 4. shaded
+for a in "bcprov-jdk18on@1.82 name=Bouncy Castle Provider" "bcpkix-jdk18on@1.82 name=Bouncy Castle PKIX, CMS, EAC, TSP, PKCS, OCSP, CMP, and CRMF APIs" \
+	"bctls-jdk18on@1.82 name=Bouncy Castle TLS/JSSE APIs" "bcutil-jdk18on@1.82 name=Bouncy Castle ASN.1 Extension and Utility APIs"; do
+	has "  pkg:maven/org.bouncycastle/$a lic=MIT url=https://www.bouncycastle.org/download/bouncy-castle-java/ unlicensed=False" \
+		&& ok "shaded: ${a%% *} from its class, the version from the provider's" || { fail "shaded: $a"; cat "$T/m"; }
+done
+[ "$(grep -c '^  pkg:maven/org.bouncycastle/bcprov-jdk18on@' "$T/l")" = 2 ] && ! grep -q 'bcpkix' "$T/l" \
+	&& ok "shaded: a library with its own metadata is not listed again from its classes" || { fail "shaded: doubled"; cat "$T/l"; }
 grep -q Traceback "$T/out" && { fail "the script raised"; cat "$T/out"; }
 
 echo "--- $fails failure(s)"

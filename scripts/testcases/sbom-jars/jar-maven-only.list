@@ -16,3 +16,8 @@ example/Main.class
 io/netty/util/Version.class
 io/vertx/core/Vertx.class
 com/google/gson/Gson.class
+org/bouncycastle/jce/provider/BouncyCastleProvider.class	BouncyCastle Security Provider v1.82
+org/bouncycastle/cms/CMSSignedData.class
+org/bouncycastle/jsse/provider/BouncyCastleJsseProvider.class
+org/bouncycastle/oer/OERDefinition.class
+org/bouncycastle/asn1/ASN1Object.class

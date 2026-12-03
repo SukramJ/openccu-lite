@@ -13,3 +13,4 @@ example/Main.class
 io/netty/util/Version.class
 org/bouncycastle/LICENSE.class
 org/jctools/queues/MpscArrayQueue.class
+org/bouncycastle/jce/provider/BouncyCastleProvider.class	BouncyCastle Security Provider v1.83

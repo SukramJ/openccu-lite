@@ -13,7 +13,8 @@ What becomes a component:
 - OpenCCU-Base split into what reaches the image (build/packages-file-list.txt against the target
   tree): each program and library, the four JARs with the libraries each bundles (their
   *-JARLICENSEINFO.txt, and the Maven metadata each JAR keeps of them: META-INF/maven/*/*/
-  pom.properties; nested under the JAR), the firmware, the device descriptions and the
+  pom.properties, and Bouncy Castle by its classes where a JAR bundles it without that metadata; nested
+  under the JAR), the firmware, the device descriptions and the
   configuration files - HMSL-2.0 unless licenses/licenses.md says otherwise;
 - occulited with the Go modules it links (vendor/modules.txt, each module's LICENSE; checked against
   `go version -m` when the host Go is there) and the npm packages its UI bundle ships
@@ -656,6 +657,36 @@ OWN_GROUPS = ("de.eq3",)
 
 POM_PROPERTIES = re.compile(r"^META-INF/maven/([^/]+)/([^/]+)/pom\.properties$")
 
+# libraries a JAR bundles without their Maven metadata (shaded): OpenCCU-Base 2.0's HMIPServer.jar and HMServer.jar
+# carry Bouncy Castle so, which the 1.2 line's third-party list named as these four artifacts. Per library a class
+# only it has; the version is the one the provider class announces ("BouncyCastle Security Provider v1.82").
+SHADED_VERSION = ("org/bouncycastle/jce/provider/BouncyCastleProvider.class",
+                  re.compile(rb"BouncyCastle Security Provider v(\d+(?:\.\d+)+)"))
+SHADED = (
+    ("org/bouncycastle/jce/provider/BouncyCastleProvider.class", "bcprov-jdk18on", "Bouncy Castle Provider"),
+    ("org/bouncycastle/cms/CMSSignedData.class", "bcpkix-jdk18on",
+     "Bouncy Castle PKIX, CMS, EAC, TSP, PKCS, OCSP, CMP, and CRMF APIs"),
+    ("org/bouncycastle/jsse/provider/BouncyCastleJsseProvider.class", "bctls-jdk18on", "Bouncy Castle TLS/JSSE APIs"),
+    ("org/bouncycastle/oer/OERDefinition.class", "bcutil-jdk18on", "Bouncy Castle ASN.1 Extension and Utility APIs"),
+)
+SHADED_URL = "https://www.bouncycastle.org/download/bouncy-castle-java/"
+
+
+def shaded_libraries(z, names, have):
+    """Bouncy Castle's artifacts in a JAR that has its classes but no metadata of them; have: the purls found so far"""
+    cls, pat = SHADED_VERSION
+    if cls not in names:
+        return []
+    m = pat.search(z.read(cls))
+    if not m:
+        return []
+    version = m.group(1).decode()
+    out = []
+    for marker, artifact, name in SHADED:
+        if marker in names and not any(p.startswith(f"pkg:maven/org.bouncycastle/{artifact}@") for p in have):
+            out.append(maven_component(["Bouncy Castle Licence"], name, "org.bouncycastle", artifact, version, SHADED_URL))
+    return out
+
 
 def pom_fields(data):
     """name, url and licence names of a pom.xml, without its parent's."""
@@ -702,6 +733,7 @@ def jar_maven_libraries(path):
             if not lics:
                 lics = MAVEN_LICENCES.get(f"{group}:{artifact}") or MAVEN_LICENCES.get(group) or []
             out.append(maven_component(lics, name, group, artifact, version, url))
+        out += shaded_libraries(z, names, {c["purl"] for c in out})
     return out
 
 
