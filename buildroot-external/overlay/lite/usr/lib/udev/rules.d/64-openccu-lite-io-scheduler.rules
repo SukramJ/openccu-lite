@@ -1,0 +1,12 @@
+# openccu-lite: the system disk of a virtual machine (virtio, SCSI, Xen) and an NVMe drive get the
+# mq-deadline I/O scheduler instead of the kernel's "none" for multi-queue devices. With "none" a
+# large write - a backup's archive, a restore's upload and unpack - fills a queue of 1024 requests
+# in front of every read, and PID 1, waiting for a page of its own on a slow host disk, missed the
+# hardware watchdog's 10 s (seen in QEMU with the ova image). mq-deadline serves reads before
+# queued writes and honours the I/O classes: the backup and restore units' IOSchedulingClass=idle
+# take effect only with it. SD cards (mmcblk) get mq-deadline from the kernel already.
+ACTION!="add|change", GOTO="lite_io_scheduler_end"
+SUBSYSTEM!="block", GOTO="lite_io_scheduler_end"
+ENV{DEVTYPE}!="disk", GOTO="lite_io_scheduler_end"
+KERNEL=="vd[a-z]*|sd[a-z]*|xvd[a-z]*|nvme[0-9]*n[0-9]*", ATTR{queue/scheduler}="mq-deadline"
+LABEL="lite_io_scheduler_end"

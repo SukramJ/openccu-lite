@@ -163,6 +163,7 @@ jobs:
           sh scripts/testcases/lite-default-hostname-test.sh
           sh scripts/testcases/lite-backup-version-test.sh
           sh scripts/testcases/lite-restore-nobackup-test.sh
+          sh scripts/testcases/lite-io-scheduler-test.sh
           sh scripts/testcases/occu-addons-generator-test.sh
           sh scripts/testcases/lite-addon-delay-test.sh
           sh scripts/testcases/lite-addon-own-test.sh
