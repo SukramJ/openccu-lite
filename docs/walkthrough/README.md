@@ -305,6 +305,9 @@ dass die Funk-Schnittstellen noch nicht bereit sind, starten vor ihnen und verbi
 sind. So sind etwa Node-RED oder der Homematic Manager schon erreichbar, während `hmipserver` noch lädt, und das System
 ist insgesamt früher nutzbar.
 
+Wie der Start abläuft, wie sich Units bearbeiten lassen und was bei einem Update passiert:
+[Start, Update und Recovery](../boot.md).
+
 ### Protokoll
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="21-protokoll-dunkel.png"><img alt="Protokoll" src="21-protokoll.png"></picture>
@@ -394,7 +397,8 @@ zwischen zwei Ablesungen geendet haben. Nach einem Neustart des Systems beginnen
 <picture><source media="(prefers-color-scheme: dark)" srcset="24-updates-dunkel.png"><img alt="Updates" src="24-updates.png"></picture>
 
 - **Systemaktualisierung:** die installierte Version, die Prüfung auf ein neues Release (auf Wunsch täglich), die
-  Versionshinweise einer neuen Version und das Hochladen eines Update-Pakets.
+  Versionshinweise einer neuen Version und das Hochladen eines Update-Pakets. Was bei einem Update Schritt für Schritt
+  passiert: [Das Update](../boot.md#das-update).
 - **Funk-Firmware:** die Firmware des Funkmoduls, mitgelieferte und hochgeladene Versionen, Flashen, Upgrade und
   Downgrade.
 - **Gerätefirmware:** die angelernten Gerätetypen mit der installierten Firmware und der neuesten Version bei eQ-3, je

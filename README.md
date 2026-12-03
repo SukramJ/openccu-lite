@@ -24,6 +24,12 @@ Die ReGaHSS und mit ihr die alte CCU-WebUI und die Homematic-Scripts gibt es in 
 sie auch aus einer CCU übernimmt; es ist derzeit noch in Beta. Systeminterna wie das Init-System, das Logging oder die
 Funkmodulerkennung wurden von Grund auf neu gestaltet.
 
+**Inhalt:** [Schwerpunkte](#schwerpunkte) · [Installation](#installation) ·
+[Wechsel von (Open)CCU zu openccu-lite](#wechsel-von-openccu-zu-openccu-lite) · [Updates](#updates) ·
+[Addons: nur das, was gebraucht wird](#addons-nur-das-was-gebraucht-wird) · [Dokumentation](#dokumentation) ·
+[Fehler und Hilfe](#fehler-und-hilfe) · [Danksagung](#danksagung) · [Lizenz](#lizenz) ·
+[Haftungsausschluss](#haftungsausschluss)
+
 ## Schwerpunkte
 
 - **Stabil.** Weniger Bestandteile heißt weniger, was ausfallen kann und gepflegt werden muss. Eine hohe Abdeckung
@@ -45,12 +51,86 @@ Funkmodulerkennung wurden von Grund auf neu gestaltet.
 - **Minimal.** openccu-lite bringt nur mit, was die Zentrale grundlegend braucht. Alles andere kommt als Addon dazu,
   und zwar nur das, was man wirklich nutzen möchte. So bleibt das Image klein, Updates gehen schneller und der
   Wartungsaufwand sinkt.
+- **Schnell.** Bootdauer, Updatedauer und Startablauf wurden gezielt optimiert: Die Dienste sind als systemd-Units mit
+  expliziten Abhängigkeiten statt starrer Startscripts angelegt. Was nicht voneinander abhängt, startet parallel, und
+  hängt ein Dienst, wird das erkannt und gemeldet, statt den Start aufzuhalten. Details:
+  [Start, Update und Recovery](docs/boot.md).
 - **Frei.** Wie man sein System zusammenstellt und welche Software darauf läuft, entscheidet jeder selbst. Für das
   Anlernen, die Bedienung, die Anbindung an andere Systeme oder die Automation auf dem System selbst stehen jeweils
   mehrere Alternativen bereit, die sich auch nebeneinander nutzen lassen. openccu-lite ist freie Software, ausgenommen
   die Komponenten von eQ-3 unter deren Lizenz (HMSL). Beiträge und Pull Requests sind willkommen. Das System gibt
   Einblick und Kontrolle, nichts wird versteckt: Umfangreiche Konfigurationsmöglichkeiten in der Weboberfläche geben
   möglichst viel Freiheit.
+
+## Installation
+
+Die Releases liegen unter [github.com/openccu-lite/openccu-lite/releases](https://github.com/openccu-lite/openccu-lite/releases).
+Welche Hardware sich bewährt hat und was gegen eine VM spricht: [Empfehlungen](docs/recommendations.de.md#hardware).
+
+- **Raspberry Pi 3/4:** die `.zip` des Releases entpacken und die `.img` darin auf die SD-Karte schreiben.
+- **Virtuelle Maschine:** die `.ova` importieren (Proxmox, VMware, VirtualBox usw.). Das Image startet mit BIOS, so
+  richtet die `.ova` die VM ein, und mit UEFI; für UEFI Secure Boot ausschalten (der Bootloader ist nicht signiert).
+  Eine bestehende VM lässt sich auf UEFI umstellen, sobald sie eine Version mit UEFI-Unterstützung hat: ein Update
+  bringt den UEFI-Bootloader mit. Unter Proxmox belässt `qm importovf` die Disk bei der Größe des Images, mit kaum
+  Platz für Daten: vor dem ersten Start vergrößern, z. B. `qm resize <vmid> sata0 8G` (die Datenpartition übernimmt
+  den Platz beim nächsten Start), oder die VM mit dem Script unten anlegen, das das erledigt.
+- **Proxmox per Script:** als root auf dem Proxmox-VE-Host legt ein Script die VM in einem Schritt an (`--help` zeigt
+  die Optionen; `--bios ovmf` legt sie mit UEFI statt SeaBIOS an):
+  `bash -c "$(wget -qLO - https://raw.githubusercontent.com/openccu-lite/openccu-lite/main/scripts/install-proxmox.sh)"`
+
+## Wechsel von (Open)CCU zu openccu-lite
+
+Schritt für Schritt mit Bildern, mit Logic und der angebundenen Software:
+[Umstieg von einer CCU3 oder OpenCCU auf openccu-lite](docs/umstieg.md). Der empfohlene Weg ist ein Update über das
+bestehende System.
+Vorher lesen: [Empfehlungen zum Umstieg](docs/recommendations.de.md#umstieg-von-ccu3-oder-openccu), vor allem zu
+Kopie und Funkmodul.
+
+- **Update:** In der WebUI unter *Einstellungen → Systemsteuerung → Zentralen-Wartung → Software-Update durchführen*
+  die `openccu-lite-<produkt>-<version>.zip` hochladen, auf einer originalen CCU3 die `-ccu3.tgz`.
+- **Kommt mit:** Anlernungen, Schlüssel, Addons, Namen, Räume und Gewerke. Programme und Systemvariablen übernimmt das
+  Addon [Logic](https://github.com/openccu-lite/lite-addon-logic).
+- **Entfällt:** Homematic-Scripts und Addons, die die ReGa brauchen, etwa CUxD.
+- **Vorher sichern:** unbedingt ein Backup, für den schnellen Weg zurück zusätzlich ein Snapshot der VM oder eine Kopie
+  der SD-Karte ([wie](docs/switching.de.md#zuerst-eine-kopie-des-ganzen-systems)).
+- **Neue Hardware:** neu installieren und das Backup des alten Systems importieren.
+
+Alles Weitere, auch der Weg zurück: [Wechsel von und zu OpenCCU](docs/switching.de.md).
+
+## Updates
+
+Nicht jedes System braucht jedes Update: Major-Versionen (neuer HMIPServer) installieren, Minor- und
+Patch-Versionen nur bei Bedarf ([Empfehlungen](docs/recommendations.de.md#updates)).
+
+### So wird aktualisiert
+
+Auf der Seite *Updates* der Weboberfläche: *Jetzt prüfen*, *Herunterladen und bereitstellen*, *Neu starten und
+installieren*. Vor dem Neustart wird die Datei vollständig geprüft (Prüfsummen, passende Hardware); was das
+Recovery-System ablehnen würde, wird abgelehnt, solange das System noch läuft. Per SSH geht dasselbe mit
+`occulited update check` und `occulited update install`, das vorher zusätzlich eine Sicherung auf die eingerichteten
+Sicherungsziele schreibt ([Befehle und Optionen](https://github.com/openccu-lite/occulited/blob/master/docs/config.md)).
+Was dabei Schritt für Schritt passiert: [Start, Update und Recovery](docs/boot.md#das-update). Ohne Klick und ohne
+Konsole, etwa aus Ansible oder mit Renovate, geht es über die HTTP-API:
+[Updates aus einer Pipeline](docs/update-pipeline.de.md).
+
+Welche Versionen angeboten werden, ist einstellbar: **stable** (nur fertige Releases, die Voreinstellung), **beta** (dazu
+Beta- und Release-Candidate-Versionen) oder **dev** (alles, auch Entwicklungsstände).
+
+### Was geplant ist
+
+- **Mit jedem neuen HMIPServer von eQ-3 erscheint ein neues Release** von openccu-lite, damit neue HmIP-Geräte und
+  Fehlerbehebungen von eQ-3 schnell ankommen. Ein neuer HMIPServer erhöht immer die Hauptversion (Major).
+- **Die Schnittstellenprozesse rfd, hs485d und multimacd** kommen aus einem
+  [eigenen Fork von OpenCCU-Base](https://github.com/openccu-lite/OpenCCU-Base). Er soll möglichst nah an OpenCCU bleiben;
+  welche Änderungen von OpenCCU schon übernommen sind, zeigt ein [Abgleich](https://openccu-lite.github.io/OpenCCU-Base/).
+- **Die Treiber für die Funkmodule aus piVCCU** (etwa `generic_raw_uart` und `hb_rf_eth`) kommen aus einem
+  [eigenen Fork](https://github.com/openccu-lite/piVCCU). Er soll immer möglichst nah am Original von
+  [Alexander Reinert](https://github.com/alexreinert/piVCCU) bleiben.
+- **Ab Buildroot 2027.02 basiert openccu-lite auf den LTS-Versionen von Buildroot.** Sie werden länger mit
+  Sicherheitsupdates versorgt; dazwischen bleibt das System auf einer gepflegten Basis, und deren Point-Releases
+  lassen sich mit wenig Aufwand übernehmen.
+- Ob die Bestandteile aktuell sind (Buildroot, Kernel, Firmware, Java, HMIPServer, OpenCCU-Base), zeigt eine täglich
+  erneuerte [Übersicht](https://openccu-lite.github.io/openccu-lite/).
 
 ## Addons: nur das, was gebraucht wird
 
@@ -117,71 +197,6 @@ Diese Addons lassen sich nicht auf einer CCU3 oder auf OpenCCU installieren.
 Weitere Addons stehen im Katalog. Wie Addons auf openccu-lite funktionieren und wie sich ein bestehendes CCU-Addon
 anpassen lässt, steht unter [Addons](docs/addons.md).
 
-## Installation
-
-Die Releases liegen unter [github.com/openccu-lite/openccu-lite/releases](https://github.com/openccu-lite/openccu-lite/releases).
-Welche Hardware sich bewährt hat und was gegen eine VM spricht: [Empfehlungen](docs/recommendations.de.md#hardware).
-
-- **Raspberry Pi 3/4:** die `.zip` des Releases entpacken und die `.img` darin auf die SD-Karte schreiben.
-- **Virtuelle Maschine:** die `.ova` importieren (Proxmox, VMware, VirtualBox usw.). Das Image startet mit BIOS, so
-  richtet die `.ova` die VM ein, und mit UEFI; für UEFI Secure Boot ausschalten (der Bootloader ist nicht signiert).
-  Eine bestehende VM lässt sich auf UEFI umstellen, sobald sie eine Version mit UEFI-Unterstützung hat: ein Update
-  bringt den UEFI-Bootloader mit. Unter Proxmox belässt `qm importovf` die Disk bei der Größe des Images, mit kaum
-  Platz für Daten: vor dem ersten Start vergrößern, z. B. `qm resize <vmid> sata0 8G` (die Datenpartition übernimmt
-  den Platz beim nächsten Start), oder die VM mit dem Script unten anlegen, das das erledigt.
-- **Proxmox per Script:** als root auf dem Proxmox-VE-Host legt ein Script die VM in einem Schritt an (`--help` zeigt
-  die Optionen; `--bios ovmf` legt sie mit UEFI statt SeaBIOS an):
-  `bash -c "$(wget -qLO - https://raw.githubusercontent.com/openccu-lite/openccu-lite/main/scripts/install-proxmox.sh)"`
-
-## Wechsel von (Open)CCU zu openccu-lite
-
-Schritt für Schritt mit Bildern, mit Logic und der angebundenen Software:
-[Umstieg von einer CCU3 oder OpenCCU auf openccu-lite](docs/umstieg.md). Der empfohlene Weg ist ein Update über das
-bestehende System.
-Vorher lesen: [Empfehlungen zum Umstieg](docs/recommendations.de.md#umstieg-von-ccu3-oder-openccu), vor allem zu
-Kopie und Funkmodul.
-
-- **Update:** In der WebUI unter *Einstellungen → Systemsteuerung → Zentralen-Wartung → Software-Update durchführen*
-  die `openccu-lite-<produkt>-<version>.zip` hochladen, auf einer originalen CCU3 die `-ccu3.tgz`.
-- **Kommt mit:** Anlernungen, Schlüssel, Addons, Namen, Räume und Gewerke. Programme und Systemvariablen übernimmt das
-  Addon [Logic](https://github.com/openccu-lite/lite-addon-logic).
-- **Entfällt:** Homematic-Scripts und Addons, die die ReGa brauchen, etwa CUxD.
-- **Vorher sichern:** unbedingt ein Backup, für den schnellen Weg zurück zusätzlich ein Snapshot der VM oder eine Kopie
-  der SD-Karte ([wie](docs/switching.de.md#zuerst-eine-kopie-des-ganzen-systems)).
-- **Neue Hardware:** neu installieren und das Backup des alten Systems importieren.
-
-Alles Weitere, auch der Weg zurück: [Wechsel von und zu OpenCCU](docs/switching.de.md).
-
-## Updates
-
-### So wird aktualisiert
-
-Auf der Seite *Updates* der Weboberfläche: *Jetzt prüfen*, *Herunterladen und bereitstellen*, *Neu starten und
-installieren*. Vor der Installation wird eine Sicherung auf die eingerichteten Sicherungsziele geschrieben und die
-Prüfsumme kontrolliert. Per SSH geht dasselbe mit `occulited update check` und `occulited update install`
-([Befehle und Optionen](https://github.com/openccu-lite/occulited/blob/master/docs/config.md)). Ohne Klick und ohne
-Konsole, etwa aus Ansible oder mit Renovate, geht es über die HTTP-API:
-[Updates aus einer Pipeline](docs/update-pipeline.de.md).
-
-Welche Versionen angeboten werden, ist einstellbar: **stable** (nur fertige Releases, die Voreinstellung), **beta** (dazu
-Beta- und Release-Candidate-Versionen) oder **dev** (alles, auch Entwicklungsstände).
-
-### Was geplant ist
-
-- **Mit jedem neuen HMIPServer von eQ-3 erscheint ein neues Release** von openccu-lite, damit neue HmIP-Geräte und
-  Fehlerbehebungen von eQ-3 schnell ankommen. Ein neuer HMIPServer erhöht immer die Hauptversion (Major).
-- **Die Schnittstellenprozesse rfd, hs485d und multimacd** kommen aus einem
-  [eigenen Fork von OpenCCU-Base](https://github.com/openccu-lite/OpenCCU-Base). Er soll möglichst nah an OpenCCU bleiben;
-  welche Änderungen von OpenCCU schon übernommen sind, zeigt ein [Abgleich](https://openccu-lite.github.io/OpenCCU-Base/).
-- **Die Treiber für die Funkmodule aus piVCCU** (etwa `generic_raw_uart` und `hb_rf_eth`) kommen aus einem
-  [eigenen Fork](https://github.com/openccu-lite/piVCCU). Er soll immer möglichst nah am Original von
-  [Alexander Reinert](https://github.com/alexreinert/piVCCU) bleiben.
-- **Ab Buildroot 2027.02 basiert openccu-lite auf den LTS-Versionen von Buildroot.** Sie werden länger mit
-  Sicherheitsupdates versorgt; dazwischen bleibt das System auf einer gepflegten Basis, und deren Point-Releases
-  lassen sich mit wenig Aufwand übernehmen.
-- Ob die Bestandteile aktuell sind (Buildroot, Kernel, Firmware, Java, HMIPServer, OpenCCU-Base), zeigt eine täglich
-  erneuerte [Übersicht](https://openccu-lite.github.io/openccu-lite/).
-
 ## Dokumentation
 
 **Erste Schritte**
@@ -200,6 +215,8 @@ Beta- und Release-Candidate-Versionen) oder **dev** (alles, auch Entwicklungsst�
 - [Lokaler Schlüsselmodus für HmIP](docs/lokaler-schluesselmodus.md): offlinefähig, Funkmodultausch ohne den
   Schlüsselserver von eQ-3
 - [Zertifikate](docs/tls-acme.md) (eigene oder automatisch per ACME)
+- [Start, Update und Recovery](docs/boot.md): der Systemstart, Units bearbeiten, das Recovery-System, der Ablauf eines
+  Updates
 - [Updates aus einer Pipeline](docs/update-pipeline.de.md): API-Token, Shell-Script, Ansible-Playbook, Renovate
 - [occulite-backup](https://github.com/openccu-lite/occulite-backup): Sicherungen eines oder mehrerer Systeme per Cron
   oder Timer herunterladen

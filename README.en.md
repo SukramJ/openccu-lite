@@ -24,6 +24,11 @@ and system variables come with the addon [Logic](https://github.com/openccu-lite
 them from a CCU; it is still in beta for now. System internals such as the init system, the logging and the radio module
 detection have been redesigned from the ground up.
 
+**Contents:** [Focus](#focus) · [Installation](#installation) ·
+[Switching from (Open)CCU to openccu-lite](#switching-from-openccu-to-openccu-lite) · [Updates](#updates) ·
+[Addons: only what is needed](#addons-only-what-is-needed) · [Documentation](#documentation) ·
+[Bugs and help](#bugs-and-help) · [Credits](#credits) · [License](#license) · [Disclaimer](#disclaimer)
+
 ## Focus
 
 - **Stable.** Fewer parts means less that can fail and less to maintain. A high coverage by automated tests, also on
@@ -43,11 +48,85 @@ detection have been redesigned from the ground up.
 - **Minimal.** openccu-lite ships only what the central unit fundamentally needs. Everything else comes as an addon, and
   only what you actually want to use. That keeps the image small, makes updates faster and lowers the maintenance
   effort.
+- **Fast.** Boot time, update time and the start sequence have been optimised on purpose: the services are systemd
+  units with explicit dependencies instead of rigid start scripts. What does not depend on each other starts in
+  parallel, and when a service hangs, that is detected and reported instead of holding up the start. Details:
+  [Start, update and recovery](docs/boot.en.md).
 - **Free.** How you put your system together and which software runs on it is up to you. For pairing, control, the
   connection to other systems and automation on the system itself there are several alternatives each, which can also
   be used side by side. openccu-lite is free software, except for eQ-3's components under their license (HMSL).
   Contributions and pull requests are welcome. The system gives insight and control, nothing is hidden: extensive
   configuration options in the web interface give as much freedom as possible.
+
+## Installation
+
+The releases are at [github.com/openccu-lite/openccu-lite/releases](https://github.com/openccu-lite/openccu-lite/releases).
+Which hardware has proven itself and what speaks against a VM: [recommendations](docs/recommendations.de.md#hardware) (German).
+
+- **Raspberry Pi 3/4:** unpack the release's `.zip` and write the `.img` inside it to the SD card.
+- **Virtual machine:** import the `.ova` (Proxmox, VMware, VirtualBox and so on). The image boots with a BIOS, which
+  is what the `.ova` sets up, and with UEFI; for UEFI, switch Secure Boot off (the boot loader is not signed). An
+  existing VM can be switched to UEFI once it runs a version that supports it: an update brings the UEFI boot
+  loader along. On Proxmox, `qm importovf` leaves the disk at the image's own size, with almost no room for data:
+  grow it before the first start, e.g. `qm resize <vmid> sata0 8G` (the data partition takes the new space at the
+  next start), or let the script below set the VM up, which does it.
+- **Proxmox by script:** as root on the Proxmox VE host, a script creates the VM in one step (`--help` lists the
+  options; `--bios ovmf` creates it with UEFI instead of SeaBIOS):
+  `bash -c "$(wget -qLO - https://raw.githubusercontent.com/openccu-lite/openccu-lite/main/scripts/install-proxmox.sh)"`
+
+## Switching from (Open)CCU to openccu-lite
+
+Step by step with screenshots, with Logic and the connected software (in German):
+[Umstieg von einer CCU3 oder OpenCCU auf openccu-lite](docs/umstieg.md). The recommended way is an update over the
+existing system.
+Read first: [recommendations for the switch](docs/recommendations.de.md#umstieg-von-ccu3-oder-openccu) (German), above
+all on the copy and the radio module.
+
+- **Update:** in the WebUI under *Settings → Control panel → CCU maintenance → Perform software update*, upload
+  `openccu-lite-<product>-<version>.zip`; on an original CCU3, the `-ccu3.tgz`.
+- **Comes along:** pairings, keys, addons, names, rooms and functions. Programs and system variables are taken over by
+  the addon [Logic](https://github.com/openccu-lite/lite-addon-logic).
+- **Dropped:** Homematic scripts and addons that need the ReGa, such as CUxD.
+- **Back up first:** a backup is a must; for a quick way back, also take a snapshot of the VM or a copy of the SD card
+  ([how](docs/switching.md#a-copy-of-the-whole-system-first)).
+- **New hardware:** install fresh and import the old system's backup.
+
+Everything else, including the way back: [Switching from and to OpenCCU](docs/switching.md).
+
+## Updates
+
+Not every system needs every update: install major versions (a new HMIPServer), minor and patch versions only when
+needed ([recommendations](docs/recommendations.de.md#updates), German).
+
+### How to update
+
+On the web interface's *Updates* page: *Check now*, *Download and stage*, *Reboot and install*. Before the reboot the
+file is checked in full (checksums, the right hardware); what the recovery system would refuse is refused while the
+system still runs. Over SSH the same works with `occulited update check` and `occulited update install`, which also
+writes a backup to the configured backup targets first
+([commands and options](https://github.com/openccu-lite/occulited/blob/master/docs/config.md)). What happens step by
+step: [Start, update and recovery](docs/boot.en.md#the-update). Without a click and
+without the console, from Ansible or with Renovate for example, it goes through the HTTP API:
+[Updating from a pipeline](docs/update-pipeline.md).
+
+Which versions are offered is configurable: **stable** (finished releases only, the default), **beta** (beta and
+release candidate versions as well) or **dev** (everything, development builds too).
+
+### What is planned
+
+- **Every new HMIPServer from eQ-3 brings a new release** of openccu-lite, so that new HmIP devices and eQ-3's fixes
+  arrive quickly. A new HMIPServer always raises the major version.
+- **The interface processes rfd, hs485d and multimacd** come from an
+  [own fork of OpenCCU-Base](https://github.com/openccu-lite/OpenCCU-Base). It is meant to stay as close to OpenCCU as
+  possible; a [comparison](https://openccu-lite.github.io/OpenCCU-Base/) shows which of OpenCCU's changes are already in.
+- **The radio module drivers from piVCCU** (such as `generic_raw_uart` and `hb_rf_eth`) come from an
+  [own fork](https://github.com/openccu-lite/piVCCU). It is meant to stay as close as possible to
+  [Alexander Reinert's original](https://github.com/alexreinert/piVCCU).
+- **From Buildroot 2027.02 on, openccu-lite is based on Buildroot's LTS versions.** They get security updates for
+  longer; in between the system stays on a maintained base, and their point releases can be taken over with little
+  effort.
+- Whether the components are current (Buildroot, kernel, firmware, Java, HMIPServer, OpenCCU-Base) is shown by an
+  [overview](https://openccu-lite.github.io/openccu-lite/en.html) renewed every day.
 
 ## Addons: only what is needed
 
@@ -113,71 +192,6 @@ These addons cannot be installed on a CCU3 or on OpenCCU.
 More addons are in the catalogue. How addons work on openccu-lite, and how an existing CCU addon can be adapted, is
 described in [Addons](docs/addons.md).
 
-## Installation
-
-The releases are at [github.com/openccu-lite/openccu-lite/releases](https://github.com/openccu-lite/openccu-lite/releases).
-Which hardware has proven itself and what speaks against a VM: [recommendations](docs/recommendations.de.md#hardware) (German).
-
-- **Raspberry Pi 3/4:** unpack the release's `.zip` and write the `.img` inside it to the SD card.
-- **Virtual machine:** import the `.ova` (Proxmox, VMware, VirtualBox and so on). The image boots with a BIOS, which
-  is what the `.ova` sets up, and with UEFI; for UEFI, switch Secure Boot off (the boot loader is not signed). An
-  existing VM can be switched to UEFI once it runs a version that supports it: an update brings the UEFI boot
-  loader along. On Proxmox, `qm importovf` leaves the disk at the image's own size, with almost no room for data:
-  grow it before the first start, e.g. `qm resize <vmid> sata0 8G` (the data partition takes the new space at the
-  next start), or let the script below set the VM up, which does it.
-- **Proxmox by script:** as root on the Proxmox VE host, a script creates the VM in one step (`--help` lists the
-  options; `--bios ovmf` creates it with UEFI instead of SeaBIOS):
-  `bash -c "$(wget -qLO - https://raw.githubusercontent.com/openccu-lite/openccu-lite/main/scripts/install-proxmox.sh)"`
-
-## Switching from (Open)CCU to openccu-lite
-
-Step by step with screenshots, with Logic and the connected software (in German):
-[Umstieg von einer CCU3 oder OpenCCU auf openccu-lite](docs/umstieg.md). The recommended way is an update over the
-existing system.
-Read first: [recommendations for the switch](docs/recommendations.de.md#umstieg-von-ccu3-oder-openccu) (German), above
-all on the copy and the radio module.
-
-- **Update:** in the WebUI under *Settings → Control panel → CCU maintenance → Perform software update*, upload
-  `openccu-lite-<product>-<version>.zip`; on an original CCU3, the `-ccu3.tgz`.
-- **Comes along:** pairings, keys, addons, names, rooms and functions. Programs and system variables are taken over by
-  the addon [Logic](https://github.com/openccu-lite/lite-addon-logic).
-- **Dropped:** Homematic scripts and addons that need the ReGa, such as CUxD.
-- **Back up first:** a backup is a must; for a quick way back, also take a snapshot of the VM or a copy of the SD card
-  ([how](docs/switching.md#a-copy-of-the-whole-system-first)).
-- **New hardware:** install fresh and import the old system's backup.
-
-Everything else, including the way back: [Switching from and to OpenCCU](docs/switching.md).
-
-## Updates
-
-### How to update
-
-On the web interface's *Updates* page: *Check now*, *Download and stage*, *Reboot and install*. Before the install a
-backup is written to the configured backup targets and the checksum is verified. Over SSH the same works with
-`occulited update check` and `occulited update install`
-([commands and options](https://github.com/openccu-lite/occulited/blob/master/docs/config.md)). Without a click and
-without the console, from Ansible or with Renovate for example, it goes through the HTTP API:
-[Updating from a pipeline](docs/update-pipeline.md).
-
-Which versions are offered is configurable: **stable** (finished releases only, the default), **beta** (beta and
-release candidate versions as well) or **dev** (everything, development builds too).
-
-### What is planned
-
-- **Every new HMIPServer from eQ-3 brings a new release** of openccu-lite, so that new HmIP devices and eQ-3's fixes
-  arrive quickly. A new HMIPServer always raises the major version.
-- **The interface processes rfd, hs485d and multimacd** come from an
-  [own fork of OpenCCU-Base](https://github.com/openccu-lite/OpenCCU-Base). It is meant to stay as close to OpenCCU as
-  possible; a [comparison](https://openccu-lite.github.io/OpenCCU-Base/) shows which of OpenCCU's changes are already in.
-- **The radio module drivers from piVCCU** (such as `generic_raw_uart` and `hb_rf_eth`) come from an
-  [own fork](https://github.com/openccu-lite/piVCCU). It is meant to stay as close as possible to
-  [Alexander Reinert's original](https://github.com/alexreinert/piVCCU).
-- **From Buildroot 2027.02 on, openccu-lite is based on Buildroot's LTS versions.** They get security updates for
-  longer; in between the system stays on a maintained base, and their point releases can be taken over with little
-  effort.
-- Whether the components are current (Buildroot, kernel, firmware, Java, HMIPServer, OpenCCU-Base) is shown by an
-  [overview](https://openccu-lite.github.io/openccu-lite/en.html) renewed every day.
-
 ## Documentation
 
 **Getting started**
@@ -196,6 +210,8 @@ release candidate versions as well) or **dev** (everything, development builds t
 - [Local key mode for HmIP](docs/lokaler-schluesselmodus.md): offline-capable, radio module swaps without eQ-3's key
   server (German)
 - [Certificates](docs/tls-acme.md) (your own or automatically via ACME)
+- [Start, update and recovery](docs/boot.en.md): the system start, editing units, the recovery system, the course of
+  an update
 - [Updating from a pipeline](docs/update-pipeline.md): API token, shell script, Ansible playbook, Renovate
 - [occulite-backup](https://github.com/openccu-lite/occulite-backup): download the backups of one or more systems from
   cron or a timer
