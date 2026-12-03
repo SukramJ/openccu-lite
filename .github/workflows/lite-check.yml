@@ -39,6 +39,8 @@ jobs:
         run: |
           sh scripts/testcases/lite-script-spelling-test.sh
           sh scripts/lite-script-spelling.sh
+      - name: The documentation's contents lines and anchor links
+        run: sh scripts/testcases/lite-doc-anchors-test.sh
       - name: Upstream's shellcheck rules on the delta
         run: sh scripts/lite-shellcheck.sh
       - name: The upstream paths the fork removed stay removed

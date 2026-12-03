@@ -46,6 +46,9 @@ jobs:
         run: |
           sh scripts/testcases/lite-script-spelling-test.sh
           sh scripts/lite-script-spelling.sh
+      - name: The documentation's contents lines and anchor links
+        # the READMEs' contents lines follow their chapters; every anchor link in them and in docs/ exists
+        run: sh scripts/testcases/lite-doc-anchors-test.sh
       - name: Upstream's shellcheck rules on the delta
         # the shell scripts of the lite overlays, board/lite and scripts/ with the options OpenCCU's
         # own CI passes to shellcheck; warnings and errors fail, style notes are printed
