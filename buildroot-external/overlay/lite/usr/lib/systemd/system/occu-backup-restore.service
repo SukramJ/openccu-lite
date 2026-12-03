@@ -21,6 +21,12 @@ ExecStartPost=-/usr/libexec/occu/lite-machine-id restore-post
 ExecStartPost=-/usr/libexec/occu/lite-psplash done S05CheckBackupRestore
 ExecStop=/etc/init.d/S05CheckBackupRestore.script stop
 KillMode=control-group
+# the unpack of a large backup at the lowest priority, its page cache reclaimed inside the unit:
+# PID 1 keeps pinging the hardware watchdog (as occulited's backup and restore script units)
+IOSchedulingClass=idle
+Nice=19
+CPUWeight=idle
+MemoryHigh=256M
 UMask=0002
 StandardOutput=journal+console
 StandardError=journal+console

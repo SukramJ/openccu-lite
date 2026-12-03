@@ -5,7 +5,9 @@
 # way to them: the local backups of a nightly backup target on the userfs (/usr/local/sdcard/backup
 # on the ova) are still there after the restore, and the target folder with them. Everything
 # else is replaced as before. occu-backup-restore.service drops occulited's session store (tagged
-# too) when a restore is pending: a restore still logs everyone out.
+# too) when a restore is pending: a restore still logs everyone out. The unit runs the unpack at
+# the lowest priority (idle I/O, nice 19, CPUWeight=idle, MemoryHigh=256M): a large backup must not
+# starve PID 1's watchdog pings.
 #
 # Runs S05CheckBackupRestore itself on a stand-in root (its /usr/local and tar -C / rewritten),
 # with a backup made by createBackup.sh's own tar line, under bash (busybox ash's [[ ]]).
@@ -141,6 +143,11 @@ setup; rm -f "$L/.doBackupRestore"; run_unit_line
 [ -f "$L/etc/occulite/sessions/sessions.json" ] && ok "no restore pending: the sessions stay" || bad "no restore pending: the sessions were removed"
 setup; rm -f "$L/tmp/usr_local.tar.gz"; run_unit_line
 [ -f "$L/etc/occulite/sessions/sessions.json" ] && ok "a marker without the archive: the sessions stay (S05 restores nothing)" || bad "a marker without an archive removed the sessions"
+
+# the unpack at the lowest priority, so PID 1 keeps pinging the watchdog (as occulited's script units)
+for prop in IOSchedulingClass=idle Nice=19 CPUWeight=idle MemoryHigh=256M; do
+  grep -qx "$prop" "$UNIT" && ok "occu-backup-restore.service: $prop" || bad "occu-backup-restore.service lacks $prop"
+done
 
 if [ "$fails" -eq 0 ]; then
   echo "lite-restore-nobackup-test: all passed"
