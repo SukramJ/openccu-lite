@@ -56,11 +56,19 @@ Funkmodulerkennung wurden von Grund auf neu gestaltet.
   hängt ein Dienst, wird das erkannt und gemeldet, statt den Start aufzuhalten. Details:
   [Start, Update und Recovery](docs/boot.md).
 - **Frei.** Wie man sein System zusammenstellt und welche Software darauf läuft, entscheidet jeder selbst. Für das
-  Anlernen, die Bedienung, die Anbindung an andere Systeme oder die Automation auf dem System selbst stehen jeweils
-  mehrere Alternativen bereit, die sich auch nebeneinander nutzen lassen. openccu-lite ist freie Software, ausgenommen
-  die Komponenten von eQ-3 unter deren Lizenz (HMSL). Beiträge und Pull Requests sind willkommen. Das System gibt
-  Einblick und Kontrolle, nichts wird versteckt: Umfangreiche Konfigurationsmöglichkeiten in der Weboberfläche geben
-  möglichst viel Freiheit.
+  Anlernen, die Bedienung, die Anbindung an andere Systeme und die Automation auf dem System stehen jeweils mehrere
+  Alternativen bereit, die sich auch nebeneinander nutzen lassen. openccu-lite ist freie Software, ausgenommen die
+  Komponenten von eQ-3 unter deren Lizenz (HMSL). Beiträge und Pull Requests sind willkommen.
+- **Kontrolle.** Das System gibt Einblick, statt Entscheidungen still zu treffen: Firmware-Updates für HmIP-Geräte
+  werden nur bereitgestellt, wenn man es will. Neustarts, Updates und Wiederherstellungen zeigen Fortschritt und die
+  Zeit, bis das System wieder da ist, und die Statusseite sammelt Warnungen mit dem Weg zur Abhilfe, Servicemeldungen,
+  Auslastung und den Zustand der Komponenten. Details: [Rundgang](docs/walkthrough/README.md).
+- **Zeitgemäß.** Eine neu entwickelte Weboberfläche statt der alten CCU-WebUI: schnell, auf dem Handy bedienbar, mit
+  hellem und dunklem Design, auf Deutsch und Englisch. Der Log-Viewer zeigt das Journal pro Boot oder über alle Boots
+  (frühere Boots, wenn das Journal dauerhaft gespeichert wird), filtert unter anderem nach Bereich, folgt neuen
+  Einträgen live, lädt beim Scrollen nach und lädt das Gewählte als Datei herunter. Zertifikate holt das System auf
+  Wunsch per ACME (z. B. Let's Encrypt oder eine eigene CA), und anmelden geht auch per Passkey oder über einen eigenen
+  Identity-Provider (OIDC).
 
 ## Installation
 

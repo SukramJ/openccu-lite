@@ -53,10 +53,19 @@ detection have been redesigned from the ground up.
   parallel, and when a service hangs, that is detected and reported instead of holding up the start. Details:
   [Start, update and recovery](docs/boot.en.md).
 - **Free.** How you put your system together and which software runs on it is up to you. For pairing, control, the
-  connection to other systems and automation on the system itself there are several alternatives each, which can also
-  be used side by side. openccu-lite is free software, except for eQ-3's components under their license (HMSL).
-  Contributions and pull requests are welcome. The system gives insight and control, nothing is hidden: extensive
-  configuration options in the web interface give as much freedom as possible.
+  connection to other systems and automation on the system there are several alternatives each, which can also be
+  used side by side. openccu-lite is free software, except for eQ-3's components under their license (HMSL).
+  Contributions and pull requests are welcome.
+- **Control.** The system gives insight instead of deciding quietly: firmware updates for HmIP devices are deployed
+  only when you want them. Reboots, updates and restores show their progress and the time until the system is back,
+  and the Status page gathers the warnings with the way to fix them, the service messages, the load and the state of
+  the components. Details: [walkthrough](docs/walkthrough/README.md) (German).
+- **Modern.** A newly developed web interface instead of the old CCU WebUI: fast, usable on a phone, with a light
+  and a dark design, in German and English. The log viewer shows the journal per boot or across all boots (earlier
+  boots when the journal is kept on storage), filters by area among other things, follows new entries live, loads
+  more while scrolling and downloads the selection as a file. The system gets certificates by ACME if wanted (e.g.
+  Let's Encrypt or a CA of your own), and login works with a passkey or through your own identity provider (OIDC)
+  as well.
 
 ## Installation
 
