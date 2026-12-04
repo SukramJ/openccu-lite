@@ -245,7 +245,8 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
   plain port left closed.
 - **SSH** is off by default (`sshd.service` exits while it is off). With it on, the firewall opens 22 for the local
   networks; root's `authorized_keys` and password are set on the SSH page, and an option refuses password logins
-  (keys only).
+  (keys only). The server offers the hybrid post-quantum key exchange `mlkem768x25519-sha256` first, then classic
+  ones for older clients, and the AEAD ciphers (chacha20-poly1305, aes-gcm) before aes-ctr.
 - **The Control app's public mode** (System → Remote access, off by default): a request without a session on the
   app's paths becomes the public account, which may read and operate devices but reaches nothing of the
   administration, the metadata's writes, the accounts or the tokens. Anyone who reaches the web port operates the
@@ -266,7 +267,10 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
   you bring your own (System → Certificate). [tls-acme.md](tls-acme.md) is the guide. HTTP-01 from a public CA needs
   port 80 reachable from the internet, which the default firewall does not allow; DNS-01 is the way for a system
   behind NAT. The DNS provider's credentials are kept in occulited's state directory and redacted from its logs.
-- **lighttpd's TLS**: TLS 1.2 at least, TLS 1.3 offered, AES-GCM and ChaCha20 suites only (`sslsettings.conf`).
+- **lighttpd's TLS**: TLS 1.2 at least, TLS 1.3 offered, AES-GCM and ChaCha20 suites only, and the hybrid
+  post-quantum key exchange X25519MLKEM768 first, then X25519, P-384 and P-256 for older clients (`sslsettings.conf`;
+  the recovery's HTTPS instance the same). A certificate from an ACME CA and a key made on the system are P-384 by
+  default.
 - **Who reads the key**: `server.pem` is `root:certs 0640`. Every confined addon is in the group `certs`, so a broker
   can serve TLS with the system's certificate — which means the group can impersonate the system on TLS. occulited is
   not in the group: it installs a certificate through two operations of the helper that accept a certificate chain

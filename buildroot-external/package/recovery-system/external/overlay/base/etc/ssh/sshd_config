@@ -105,8 +105,11 @@ PermitEmptyPasswords no
 #PermitTunnel no
 #ChrootDirectory none
 #VersionAddendum none
-Ciphers aes256-ctr,aes192-ctr,aes128-ctr
-MACs hmac-sha2-256,hmac-sha2-512
+# the hybrid post-quantum key exchanges first, the classic ones after them for older clients
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp384,ecdh-sha2-nistp256
+# AEAD ciphers and encrypt-then-MAC first; aes-ctr and the plain hmac-sha2 stay for older clients
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr
+MACs hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha2-256,hmac-sha2-512
 
 # no default banner path
 #Banner none

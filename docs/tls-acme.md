@@ -164,8 +164,8 @@ made on another machine. Mode **Manual** on the Certificate page takes it either
   names; the key's algorithm and whether it belongs to the certificate. **Install** writes the
   file the same way an ACME certificate is written (the helper, `root:certs 0640`, lighttpd
   reloaded, the confined addons of the `certs` group restarted) and sets the mode to manual.
-- **A key and request made on the system.** *Key and certificate request*: the algorithm (P-256
-  by default; P-384, the CCU's own curve; RSA-2048 for a CA that wants RSA), the common name —
+- **A key and request made on the system.** *Key and certificate request*: the algorithm (P-384
+  by default, the curve of the system's own certificate; P-256; RSA-2048 for a CA that wants RSA), the common name —
   the system's DNS name — other names, an organisation. The system generates the key and a CSR;
   download the `.csr` (or copy the text), have your CA sign it, and install the certificate it
   returns above **without a key** — the system holds the one the request was made for and checks

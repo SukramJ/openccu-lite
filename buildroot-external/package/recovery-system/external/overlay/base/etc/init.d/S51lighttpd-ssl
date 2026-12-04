@@ -150,7 +150,8 @@ ssl.engine = "enable"
 ssl.pemfile = "${PEM}"
 ssl.openssl.ssl-conf-cmd = ("MinProtocol" => "TLSv1.2",
                             "Options" => "-ServerPreference",
-                            "CipherString" => "EECDH+AESGCM:AES256+EECDH:CHACHA20:!SHA1:!SHA256:!SHA384")
+                            "CipherString" => "EECDH+AESGCM:AES256+EECDH:CHACHA20:!SHA1:!SHA256:!SHA384",
+                            "Groups" => "X25519MLKEM768:X25519:secp384r1:secp256r1")
 EOF
   # each change made, and nothing left on port 80 - else the instance would
   # only fight the one on port 80 for it (and lose)
