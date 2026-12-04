@@ -116,8 +116,8 @@ diff --git a/drivers/firmware/raspberrypi.c b/drivers/firmware/raspberrypi.c
  	reinit_completion(&fw->c);
  	ret = mbox_send_message(fw->chan, &message);
  	if (ret >= 0) {
--		if (wait_for_completion_timeout(&fw->c, 3*HZ)) {
-+		if (rpi_wait_for_completion_idle_timeout(&fw->c, 3*HZ)) {
+-		if (wait_for_completion_timeout(&fw->c, timeout * HZ)) {
++		if (rpi_wait_for_completion_idle_timeout(&fw->c, timeout * HZ)) {
  			ret = 0;
  		} else {
  			ret = -ETIMEDOUT;
