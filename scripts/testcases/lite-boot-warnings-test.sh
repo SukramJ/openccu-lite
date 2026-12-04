@@ -144,6 +144,13 @@ dups=$(cat "$TD"/*.conf | grep -v '^#' | awk 'NF >= 2 && $1 !~ /^[zZ]/ { print $
 has "$PBS" 'rm -f "${TARGET_DIR}/usr/lib/tmpfiles.d/30-xenstored.conf"' "a build tree made before loses xe-guest-utilities' tmpfiles file"
 grep -qx 'd /usr/local/etc 0755 root root -' "$TD/lite-userfs.conf" 2>/dev/null && ok "tmpfiles makes /usr/local/etc root's before occulited's state directory below it" || bad "lite-userfs.conf must hold: d /usr/local/etc 0755 root root -"
 
+# systemd 262's root.conf ("z / 555") cannot change the read-only root and warned on every boot (2.1.0-rc.3):
+# the image masks it with an /etc/tmpfiles.d file of the same name that holds no line, and the allowlist does
+# not take the warning instead
+RC="$EXT/overlay/lite/etc/tmpfiles.d/root.conf"
+[ -f "$RC" ] && [ -z "$(grep -v '^#' "$RC" | grep -v '^[[:space:]]*$')" ] && ok "/etc/tmpfiles.d/root.conf masks systemd's root.conf (no line)" || bad "$RC must exist and hold comments only"
+grep -q 'fchmod() of /' "$ALLOW" && bad "the allowlist takes the root.conf warning instead of the mask" || ok "the allowlist does not take the root.conf warning"
+
 # wired into the boot test
 grep -q 'lite-boot-warnings.sh' "$HERE/scripts/lite-qemu-test.sh" && ok "lite-qemu-test.sh runs the check" || bad "lite-qemu-test.sh does not run lite-boot-warnings.sh"
 
