@@ -11,7 +11,7 @@
 [![severe CVEs](https://img.shields.io/endpoint?url=https://openccu-lite.github.io/openccu-lite/cve-badge.json)](https://openccu-lite.github.io/openccu-lite/cve.html)
 [![security advisories](https://img.shields.io/endpoint?url=https://openccu-lite.github.io/openccu-lite/advisory-badge.json)](https://github.com/openccu-lite/openccu-lite/security/advisories)
 
-[:uk: English README](README.en.md)
+[:globe_with_meridians: Website](https://openccu-lite.github.io/) · [:uk: English README](README.en.md)
 
 openccu-lite ist eine Firmware für Homematic-Zentralen, ein Fork des [OpenCCU-Projekts](https://github.com/OpenCCU/OpenCCU).
 Sie bringt den Funk-Stack von [OpenCCU-Base](https://github.com/OpenCCU/OpenCCU-Base) mit (rfd, hs485d, multimacd und den HMIPServer) und eine

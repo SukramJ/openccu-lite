@@ -11,7 +11,7 @@
 [![severe CVEs](https://img.shields.io/endpoint?url=https://openccu-lite.github.io/openccu-lite/cve-badge.json)](https://openccu-lite.github.io/openccu-lite/cve-en.html)
 [![security advisories](https://img.shields.io/endpoint?url=https://openccu-lite.github.io/openccu-lite/advisory-badge.json)](https://github.com/openccu-lite/openccu-lite/security/advisories)
 
-[:de: Deutsches README](README.md)
+[:globe_with_meridians: Website](https://openccu-lite.github.io/#en) · [:de: Deutsches README](README.md)
 
 openccu-lite is a firmware for Homematic central units, a fork of the [OpenCCU project](https://github.com/OpenCCU/OpenCCU).
 It brings the radio stack of [OpenCCU-Base](https://github.com/OpenCCU/OpenCCU-Base) (rfd, hs485d, multimacd and the HMIPServer) and a
