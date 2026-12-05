@@ -391,8 +391,8 @@ program list, a file write under an allowed prefix, a read of an exact path, or 
 their argument shapes, write prefixes, exact read paths and exact paths per named operation; and each named
 operation's own check **at the boundary**, not only in the caller (the key is parsed again, the certificate is parsed
 again, the pid must be an `sshd-session`). A typed operation that takes a switch, a number or nothing at all refuses a
-request that carries any other field, and logs it; the operations that act for one addon take its id (or its exact
-path) and read nothing else of the request.
+request that carries any other field, and logs it; so do the operations that act for one addon, which take its id
+(or its exact paths) and nothing else.
 
 **The helper's operations, for reference:**
 
@@ -698,7 +698,7 @@ to confirm. The [audit log](#audit-log) says which rows were checked and what ca
 | | Here that would be | In the way today | To check |
 | --- | --- | --- | --- |
 | **S**poofing | Another process on the system calling the helper | The socket is root:occulite 0660 — the group is the line; a manifest cannot put an addon into it | Which users are in `occulite` |
-| **T**ampering | A request that carries more than its operation should | The typed operations refuse a field they do not use; the operations for one addon read its id or exact path and nothing else of the request; one argument shape per program; no shell on the program list | A new operation's field list: that it refuses what it does not use, not only ignores it |
+| **T**ampering | A request that carries more than its operation should | The typed operations, those for one addon included, refuse a field they do not use; one argument shape per program; no shell on the program list | A new operation's field list: that it refuses what it does not use, not only ignores it |
 | **R**epudiation | — | The helper logs what it refuses, once per request, and the daemon logs what it asked for | — |
 | **I**nformation disclosure | Reading a file through the helper that the daemon may not read | `ReadPaths` is a list of exact files; `/etc/config/shadow` is deliberately not on it; the answers carry only what the page shows (of the kernel's log the undervoltage lines, of a backup's tree sizes and directory names) | Each new read path, against what the page actually needs |
 | **D**enial of service | A request that never ends, or a flood | Each connection in its own goroutine with the caller's deadline; per-operation timeouts | — |
