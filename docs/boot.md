@@ -188,9 +188,10 @@ entfernt, nichts startet neu.
 **3. Neu starten und installieren.** Die Rückfrage nennt eine ältere oder dieselbe Version ausdrücklich. Wurde die
 Datei seit der Prüfung geändert oder occulited neu gestartet, wird sie vorher noch einmal ganz gelesen. Das System
 notiert, was es nach dem Update erwartet, hinterlässt dem Recovery-System einen Vermerk, welche Datei es geprüft hat
-und welche Prüfsumme sie hat, und startet ins Recovery-System. Per SSH legt `occulited update install` vorher eine
-Sicherung auf allen eingeschalteten Sicherungszielen an (`--no-backup` lässt sie aus); auf der Seite *Updates* gibt es
-diesen Schritt nicht, dafür ist die Seite *Sicherung* da.
+und welche Prüfsumme sie hat, und startet ins Recovery-System. Vorher wird eine Sicherung auf allen aktiven
+Sicherungszielen angelegt: auf der Seite *Updates* mit „Vorher sichern“ in der Rückfrage (eingeschaltet, solange ein
+Sicherungsziel aktiv ist), per SSH mit `occulited update install` (`--no-backup` lässt sie aus). Die Installation
+beginnt, sobald mindestens ein Ziel die neue Sicherung hat; hat sie keines, wird nichts installiert.
 
 **4. Schreiben im Recovery-System.** Eine Seite der Weboberfläche, die offen bleibt, zeigt jeden Schritt mit Balken
 und auf Wunsch die Ausgabe der Installation.

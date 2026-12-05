@@ -179,8 +179,10 @@ system would refuse is refused now: the file is removed, nothing reboots.
 **3. Reboot and install.** The question names an older or the same version explicitly. When the file changed since
 the check, or occulited was restarted, it is read once more first, in full. The system writes down what it expects
 after the update, leaves a note for the recovery system that says which file it checked and that file's checksum, and
-reboots into the recovery system. Over SSH, `occulited update install` first writes a backup to every
-enabled backup target (`--no-backup` skips it); the *Updates* page has no such step, the *Backup* page is there for it.
+reboots into the recovery system. Before that, a backup is written to every enabled backup target: on the *Updates*
+page the install question's "Back up first" (on while a backup target is enabled), over SSH `occulited update install`
+(`--no-backup` skips it). The install starts when at least one target holds the new backup; when none does, nothing is
+installed.
 
 **4. Writing in the recovery system.** A page of the web interface that stays open shows every step with a bar and,
 when asked, the output of the installation.
