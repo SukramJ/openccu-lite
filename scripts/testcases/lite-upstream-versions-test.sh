@@ -4,7 +4,8 @@
 # series, the Raspberry Pi kernel tag and rpi3 = rpi4, the VM kernel's series and end of life (a newer
 # point release of the VM kernel is a note only, the badge stays green),
 # the Raspberry Pi firmware built with our kernel tag and the newest one, the
-# rpi-eeprom default channel; the end of support of buildroot's series and of the kernel series:
+# rpi-eeprom default channel; the QEMU guest agent (a newer point release of our series is a finding, a newer
+# series a note, -rc tags ignored); the end of support of buildroot's series and of the kernel series:
 # iseol, gone from releases.json, the projected dates within six months, unreadable pages; the JVM against
 # Azul's newest Zulu build of our Java major per architecture; HMIPServer against eQ-3's
 # homematicip/OpenCCU-Base (shown, never a finding) and the newest version tag of OpenCCU/OpenCCU-Base
@@ -51,7 +52,8 @@ ICON='<svg class="ck" role="img"'
 tree() {
   rm -rf "$tmp/root"; mkdir -p "$tmp/root/$C" "$tmp/root/buildroot-external/package/rpi-eeprom"
   printf 'BUILDROOT_VERSION=%s\nBUILDROOT_SHA256=x\n' "$1" >"$tmp/root/Makefile"
-  printf 'BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="%s"\n' "$2" >"$tmp/root/$C/x86_64-ova.config"
+  printf 'BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="%s"\nBR2_PACKAGE_QEMU_GUEST_AGENT=y\n' "$2" >"$tmp/root/$C/x86_64-ova.config"
+  qga_mk 11.1.3
   for p in rpi3 rpi4; do
     { printf 'BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="https://github.com/raspberrypi/linux/archive/%s.tar.gz"\n' "$3"
       printf 'BR2_PACKAGE_RPI_FIRMWARE_VERSION="%s"\nBR2_TARGET_UBOOT_CUSTOM_VERSION_VALUE="%s"\n' "$5" "$4"
@@ -110,6 +112,11 @@ azul() { # <arch> <zulu-ca-jre-java>... - Azul's metadata API answer (a musl and
 }
 zulu_eol() { # <eolFrom of 21> [isEol]
   printf '{"result": {"releases": [{"name": "25", "eolFrom": "2033-09-30", "isEol": false}, {"name": "21", "eolFrom": "%s", "isEol": %s}]}}\n' "$1" "${2:-false}" >"$tmp/fx/zulu-eol.json"
+}
+qga_mk() { # <QEMU_GUEST_AGENT_VERSION>
+  mkdir -p "$tmp/root/buildroot-external/package/qemu-guest-agent"
+  printf '# QEMU guest agent\nQEMU_GUEST_AGENT_VERSION = %s\nQEMU_GUEST_AGENT_SOURCE = qemu-$(QEMU_GUEST_AGENT_VERSION).tar.xz\n' "$1" \
+    >"$tmp/root/buildroot-external/package/qemu-guest-agent/qemu-guest-agent.mk"
 }
 pv_mk() { # <GENERIC_RAW_UART_VERSION> [<GENERIC_RAW_UART_SITE>]
   mkdir -p "$tmp/root/buildroot-external/package/generic_raw_uart"
@@ -179,6 +186,7 @@ base() { # a current world
   fw 1.20260610 $K_OLD tag; fw 1.20260915 $K_NEW tag; fw $FW_OURS $K_NEW
   printf '# firmware-2711\n2026-10-23  1  f56d  latest  2\n2026-09-23  1  4564  default  1\n2026-05-17  1  2248  default  1\n' \
     >"$tmp/fx/eeprom-versions.txt"
+  tags qemu-tags.txt v11.0.5 v11.1.2 v11.1.3 v11.2.0-rc1
   kernel_eol "Dec, 2028"
   br_eol "June 2027"
   printf 'ref: refs/heads/rpi-6.18.y\tHEAD\naeadd6ed\tHEAD\n' >"$tmp/fx/rpi-head.txt"
@@ -228,13 +236,15 @@ print("openccu-base", " ".join(m.base_source(m.read(root, m.BASE_MK)) or ("none"
 print("pivccu", re.search(r"^GENERIC_RAW_UART_VERSION\s*=\s*(\S+)", m.read(root, m.PIVCCU_MK), re.M).group(1),
       re.search(r"^GENERIC_RAW_UART_SITE\s*=\s*\$\(call github,([\w.-]+,[\w.-]+),", m.read(root, m.PIVCCU_MK), re.M).group(1))
 mk = open(root + "/buildroot-external/package/rpi-eeprom/rpi-eeprom.mk").read()
+print("qga", m.pin(root, m.QGA_MK, r"^QEMU_GUEST_AGENT_VERSION\s*=\s*(\S+)\s*$", "x"),
+      bool(re.search(r"^BR2_PACKAGE_QEMU_GUEST_AGENT=y", m.read(root, m.cfg(m.VM)), re.M)))
 print("eeprom", re.search(r"^\s*RPI_EEPROM_FIRMWARE_PATH\s*=\s*firmware-2711/\S*pieeprom-(\d{4}-\d{2}-\d{2})\.bin", mk, re.M).group(1))
 EOF
 [ $? -eq 0 ] && [ "$(grep -c '^firmware [0-9a-f]' "$tmp/pins")" -eq 2 ] \
-  && grep -Eq '^rpi (stable_[0-9]+|[0-9a-f]{40}) (stable_[0-9]+|[0-9a-f]{40})' "$tmp/pins" && grep -q '^eeprom 20' "$tmp/pins" && grep -q '^vm [0-9]' "$tmp/pins" \
+  && grep -Eq '^rpi (stable_[0-9]+|[0-9a-f]{40}) (stable_[0-9]+|[0-9a-f]{40})' "$tmp/pins" && grep -q '^eeprom 20' "$tmp/pins" && grep -q '^vm [0-9]' "$tmp/pins" && grep -Eq '^qga [0-9]+\.[0-9]+\.[0-9]+ True$' "$tmp/pins" \
   && grep -q '^java [0-9.]*[0-9][0-9.]*jre$' "$tmp/pins" && grep -q '^openccu-base openccu-lite/OpenCCU-Base v[0-9][0-9]*\.[0-9]' "$tmp/pins" \
   && grep -q '^pivccu v[0-9][0-9]*\.[0-9].* openccu-lite,piVCCU$' "$tmp/pins" \
-  && ok "the fork's pins: buildroot, kernels, firmware, rpi-eeprom, JVM, OpenCCU-Base" \
+  && ok "the fork's pins: buildroot, kernels, firmware, rpi-eeprom, QEMU guest agent, JVM, OpenCCU-Base" \
   || { bad "the fork's pins are not found"; sed 's/^/     /' "$tmp/pins"; }
 
 base; expect "all current: exit 0, green" 0 "up to date" "all current"
@@ -242,14 +252,15 @@ grep -q '::warning::\|::error::' "$tmp/out" && bad "no annotations when current"
 grep -qF '| Raspberry Pi firmware (rpi3, rpi4) | 111111111111 (stable_20260911) | 1.20260915 (stable_20260911) |  | up to date |' "$tmp/sum" \
   && grep -qF '| buildroot | 2026.08.1 | 2026.08.1 | 2027-06 | up to date |' "$tmp/sum" \
   && grep -qF '| VM kernel (ova) | 6.18.58 | 6.18.58 | 2028-12 | up to date |' "$tmp/sum" \
+  && grep -qF '| QEMU guest agent (ova) | 11.1.3 | 11.1.3 |  | up to date |' "$tmp/sum" \
   && grep -qF '**All current.**' "$tmp/sum" && ok "the job summary" || { bad "the job summary"; cat "$tmp/sum"; }
 grep -qF '"color": "brightgreen"' "$tmp/site/badge.json" && ok "badge green" || bad "badge green"
 grep -q '<html lang="de">' "$tmp/site/index.html" && grep -qF 'aktuell' "$tmp/site/index.html" \
   && grep -q '<html lang="en">' "$tmp/site/en.html" && grep -qF 'up to date' "$tmp/site/en.html" \
   && grep -qF 'href="en.html"' "$tmp/site/index.html" && grep -qF 'prefers-color-scheme:dark' "$tmp/site/index.html" \
-  && [ "$(grep -c '<tr><td>' "$tmp/site/en.html")" -eq 10 ] \
+  && [ "$(grep -c '<tr><td>' "$tmp/site/en.html")" -eq 11 ] \
   && grep -qF '<th>Support bis</th>' "$tmp/site/index.html" \
-  && ok "the report pages: German and English, ten rows, the support column, dark mode" || bad "the report pages"
+  && ok "the report pages: German and English, eleven rows, the support column, dark mode" || bad "the report pages"
 ! grep -qiF 'Supportzeitraum' "$tmp/site/index.html" && ! grep -qiF 'support period' "$tmp/site/en.html" \
   && grep -qF '</td><td></td><td><span class="ok">aktuell</span>' "$tmp/site/index.html" \
   && grep -qF '</td><td></td><td><span class="ok">up to date</span>' "$tmp/site/en.html" \
@@ -368,6 +379,21 @@ base; printf '2026-10-30  1  x  default  1\n' >>"$tmp/fx/eeprom-versions.txt"; e
 base; printf '2026-11-30  1  x  latest  1\n' >>"$tmp/fx/eeprom-versions.txt"; expect "rpi-eeprom: a newer latest release does not count" 0 "up to date"
 base; tree 2026.08.1 6.18.58 stable_20260911 2026.10 $FW_OURS 2026-10-23; expect "rpi-eeprom: ours newer than default is a note" 0 "up to date" "ours is newer than default (channel latest)"
 
+# the QEMU guest agent: a newer point release of our series is a finding, a newer series a note
+base; tags qemu-tags.txt v11.1.4; expect "QEMU guest agent: a newer point release" 0 "$UPD" "::warning::update available - QEMU guest agent (ova): QEMU 11.1.4 is out (we pin 11.1.3)"
+grep -qF '| QEMU guest agent (ova) | 11.1.3 | 11.1.4 |  | update available |' "$tmp/sum" \
+  && grep -qF 'QEMU 11.1.4 ist erschienen (wir: 11.1.3)' "$tmp/site/index.html" && grep -qF '>QEMU-Gastagent (ova)</a></td>' "$tmp/site/index.html" \
+  && ok "QEMU guest agent: the row and the German page" || { bad "QEMU guest agent: the row and the German page"; cat "$tmp/sum"; }
+base; tags qemu-tags.txt v11.2.0 v11.2.1 v12.0.0
+expect "QEMU guest agent: a newer series is a note, the badge stays green" 0 "up to date" "newer series: 11.2.1, 12.0.0 - a series change is a decision of its own"
+! grep -qF '::warning::' "$tmp/out" && grep -qF 'neuere Serie: 11.2.1, 12.0.0' "$tmp/site/index.html" \
+  && ok "QEMU guest agent: a newer series is no ::warning::" || bad "QEMU guest agent: a newer series is no ::warning::"
+base; tags qemu-tags.txt v11.1.4-rc1 v11.1.4-rc2; expect "QEMU guest agent: -rc tags do not count" 0 "up to date"
+base; sed -i '/QEMU_GUEST_AGENT=y/d' "$tmp/root/$C/x86_64-ova.config"; expect "QEMU guest agent: not in the VM product is a note" 0 "up to date" "not in x86_64-ova"
+base; qga_mk ''; sed -i 's/^QEMU_GUEST_AGENT_VERSION = $/X = 1/' "$tmp/root/buildroot-external/package/qemu-guest-agent/qemu-guest-agent.mk"
+expect "QEMU guest agent: our pin not found: exit 2" 2 "check failed" "QEMU_GUEST_AGENT_VERSION"
+base; : >"$tmp/fx/qemu-tags.txt"; expect "QEMU guest agent: no vX.Y.Z tags: exit 3" 3 "check failed" "no vX.Y.Z tags"
+
 # the JVM against Azul's newest Zulu 21 build per architecture
 base; azul x64 21.52.203-ca-jre21.0.12.1 21.54.107-ca-jre21.0.13; azul aarch64 21.54.107-ca-jre21.0.13
 expect "JVM: a newer Java 21 build for both architectures" 0 "$UPD" "Zulu 21.54.107 (Java 21.0.13) is out for aarch64, x64; we pin 21.52.203 (Java 21.0.12.1)"
@@ -463,7 +489,7 @@ expect "OpenCCU-Base: commits only OpenCCU master builds are notes, the badge st
   && grep -qF '<td><a href="https://openccu-lite.github.io/OpenCCU-Base/">OpenCCU master (OpenCCU-Base 79d0a44a28): 2 commit(s) missing</a></td>' "$tmp/site/en.html" \
   && grep -qF '<td><a href="https://openccu-lite.github.io/OpenCCU-Base/">OpenCCU master (OpenCCU-Base 79d0a44a28): 2 Commit(s) fehlen</a></td>' "$tmp/site/index.html" \
   && grep -qF '<li class="note"><a href="https://github.com/OpenCCU/OpenCCU-Base/commit/0000000000000000000000000000000000000001">in OpenCCU master, in keinem Release: 2026-10-11 licenses: a note (#342)</a></li>' "$tmp/site/index.html" \
-  && [ "$(grep -c "$ICON" "$tmp/site/en.html")" -eq 10 ] \
+  && [ "$(grep -c "$ICON" "$tmp/site/en.html")" -eq 11 ] \
   && ok "OpenCCU-Base: master's commits linked notes, main's only counted, every row with its check disc" || { bad "OpenCCU-Base: master's commits linked notes, main's only counted"; cat "$tmp/out"; }
 base; base_report 2026-10-24 'rfd: a fix (#230)' 'master|cmake: scripts (#337)'
 expect "OpenCCU-Base: a release commit is a finding next to master's notes" 0 "$UPD" "not taken yet: 2026-10-11 rfd: a fix (#230)"
@@ -537,7 +563,7 @@ grep -qF '<th>Komponente</th><th>openccu-lite 1.0.0 (latest)</th><th>neueste ups
 grep -qxF '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"/>' "$tmp/site/beta.svg" \
   && [ "$(wc -l <"$tmp/site/beta.svg")" -eq 1 ] \
   && ok "one release: beta.svg is the empty 1x1 image" || { bad "one release: beta.svg is the empty 1x1 image"; cat "$tmp/site/beta.svg"; }
-[ "$(grep -c "$ICON" "$tmp/site/en.html")" -eq 10 ] && grep -qF 'aria-label="aktuell"' "$tmp/site/index.html" \
+[ "$(grep -c "$ICON" "$tmp/site/en.html")" -eq 11 ] && grep -qF 'aria-label="aktuell"' "$tmp/site/index.html" \
   && grep -qF '<title>up to date</title>' "$tmp/site/en.html" && grep -qF '.ck circle{fill:var(--ok)}' "$tmp/site/en.html" \
   && ok "current cells: the check disc with its accessible name, one per row" || bad "current cells: the check disc with its accessible name, one per row"
 

@@ -37,6 +37,11 @@
 #   rpi-eeprom            the pieeprom-YYYY-MM-DD.bin of package/rpi-eeprom's Pi 4 path (aarch64-rpi4);
 #                         firmware-2711/versions.txt of raspberrypi/rpi-eeprom, the "default" channel
 #                         only (never "latest"). Current: no default release newer than ours.
+#   QEMU guest agent      QEMU_GUEST_AGENT_VERSION of package/qemu-guest-agent (x86_64-ova only; the
+#                         release tarball scripts/update-qemu-guest-agent.sh bumps); the vX.Y.Z tags of
+#                         github.com/qemu/qemu (-rc tags ignored). Current: no newer point release of our
+#                         X.Y series. A newer series (e.g. 11.2.0) is a note, never a finding, as for the
+#                         VM kernel: a series change is a decision of its own.
 #   JVM                   JAVA_AZUL_VERSION of package/java-azul (the Azul Zulu runtime HMIPServer runs
 #                         on) against the newest GA Zulu build of our Java major and package type (JRE)
 #                         for each architecture we download (linux_aarch64, linux_x64), from Azul's
@@ -95,8 +100,8 @@
 #                         order) are always reported: a column pinning one shows it in its cell, one that
 #                         no column pins (a round in progress) is a note with the same numbers.
 #   The report's "supported until" column: buildroot, the kernels and the JVM as above; the
-#   Raspberry Pi firmware, rpi-eeprom, HMIPServer, the OpenCCU-Base commits and the piVCCU drivers have no
-#   published support period: their cell stays empty.
+#   Raspberry Pi firmware, rpi-eeprom, the QEMU guest agent, HMIPServer, the OpenCCU-Base commits and the
+#   piVCCU drivers have no published support period: their cell stays empty.
 #
 # The columns: one per release of the fork (RELEASES_REPO's GitHub releases): the one marked Latest, and the
 # newest pre-release only when it is newer than that (by version order; an older pre-release and drafts are
@@ -122,8 +127,9 @@
 #   --fixtures DIR reads upstream from files instead of the network (the offline test):
 #     gh-release-latest.json, gh-releases.json (the fork's GitHub releases), buildroot-tags.txt, rpi-tags.txt, firmware-tags.txt (git ls-remote output),
 #     releases.json, releases.html, buildroot-download.html, rpi-head.txt (git ls-remote --symref HEAD), rpi-Makefile-<tag>,
-#     firmware-git_hash-<commit or tag>, eeprom-versions.txt, openccu-base-tags.txt (OpenCCU/OpenCCU-Base's
-#     tags, git ls-remote output), eq3-repo.json (homematicip/OpenCCU-Base), azul-aarch64.json, azul-x64.json,
+#     firmware-git_hash-<commit or tag>, eeprom-versions.txt, qemu-tags.txt (git ls-remote output),
+#     openccu-base-tags.txt (OpenCCU/OpenCCU-Base's tags, git ls-remote output), eq3-repo.json
+#     (homematicip/OpenCCU-Base), azul-aarch64.json, azul-x64.json,
 #     contents-<owner>_<repo>-<ref>.json (the opt/HMServer listing), jar-<blob sha> (the jar, read by
 #     range), zulu-eol.json, base-report.json, pivccu-tags.txt (our fork's tags, git ls-remote output),
 #     pivccu-head.txt (alexreinert/piVCCU, git ls-remote --symref HEAD), pivccu-compare-<ref>.json,
@@ -765,6 +771,40 @@ def check_rpi_eeprom(root, up):
     return r
 
 
+# ---- the QEMU guest agent (the VM)
+
+QEMU_GIT = "https://github.com/qemu/qemu"
+QGA_MK = "buildroot-external/package/qemu-guest-agent/qemu-guest-agent.mk"
+QGA_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+
+
+def check_qemu_guest_agent(root, up):
+    r = Row("qemu-guest-agent", "QEMU guest agent (ova)", "QEMU-Gastagent (ova)", "https://www.qemu.org/download/#source")
+    if not re.search(r"^BR2_PACKAGE_QEMU_GUEST_AGENT=y", read(root, cfg(VM)), re.M):
+        r.note(f"not in {VM}", f"nicht in {VM}")
+        return r
+    ours = pin(root, QGA_MK, r"^QEMU_GUEST_AGENT_VERSION\s*=\s*(\S+)\s*$", "QEMU_GUEST_AGENT_VERSION")
+    m = re.match(r"^(\d+)\.(\d+)\.(\d+)$", ours)
+    if not m:
+        raise PinError(f"QEMU_GUEST_AGENT_VERSION {ours!r} is not N.N.N")
+    r.ours = ours
+    rel = sorted((tuple(int(x) for x in mt.groups()) for mt in
+                  (QGA_TAG_RE.match(t) for t in up.tags(QEMU_GIT, "refs/tags/v*", "qemu-tags.txt")) if mt))
+    if not rel:
+        raise UpstreamError("qemu: no vX.Y.Z tags in the listing")
+    k = tuple(int(x) for x in m.groups())
+    mine = [t for t in rel if t[:2] == k[:2]]
+    newest = mine[-1] if mine else k
+    r.newest = ".".join(map(str, newest))
+    if newest > k:
+        r.due(f"QEMU {r.newest} is out (we pin {ours})", f"QEMU {r.newest} ist erschienen (wir: {ours})")
+    later = [".".join(map(str, [t for t in rel if t[:2] == s][-1])) for s in sorted({t[:2] for t in rel if t[:2] > k[:2]})]
+    if later:
+        r.note("newer series: " + ", ".join(later) + " - a series change is a decision of its own",
+               "neuere Serie: " + ", ".join(later) + " - ein Serienwechsel ist eine eigene Entscheidung")
+    return r
+
+
 # ---- the JVM (Azul Zulu) and HMIPServer (against the newest OpenCCU-Base version tag)
 
 def base_tags(up):
@@ -1235,7 +1275,7 @@ def check_pivccu(root, up):
 
 
 CHECKS = [check_buildroot, check_rpi_kernel, check_vm_kernel, check_rpi_firmware, check_rpi_eeprom,
-          check_jvm, check_hmipserver, check_base_release, check_base_master, check_pivccu]
+          check_qemu_guest_agent, check_jvm, check_hmipserver, check_base_release, check_base_master, check_pivccu]
 
 
 # ---- output
