@@ -75,8 +75,14 @@ PY
 : >"$T/branches"
 python3 "$T/gh.py" "$T" "$PIN" &
 PID=$!
-i=0; while [ ! -s "$T/port" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
-[ -s "$T/port" ] || { echo "the API stand-in did not start"; exit 2; }
+# a loaded CI runner can take seconds to start python (B-385: 5 s were too few once); poll up to
+# START_WAIT seconds and stop early when the stand-in exited
+START_WAIT=${START_WAIT:-30}
+i=0
+while [ ! -s "$T/port" ] && [ $i -lt $((START_WAIT * 10)) ] && kill -0 "$PID" 2>/dev/null; do
+  sleep 0.1; i=$((i+1))
+done
+[ -s "$T/port" ] || { echo "the API stand-in did not report its port within ${START_WAIT} s"; exit 2; }
 API="http://127.0.0.1:$(cat "$T/port")"
 
 run() { # version branches...: $rc, $out
