@@ -54,19 +54,19 @@ detection have been redesigned from the ground up.
   [Start, update and recovery](docs/boot.en.md).
 - **Free.** How you put your system together and which software runs on it is up to you. For pairing, control, the
   connection to other systems and automation on the system there are several alternatives each, which can also be
-  used side by side. openccu-lite is free software, except for eQ-3's components under their license (HMSL).
+  used side by side; your own integrations use documented APIs with tokens and pushed events. openccu-lite is free
+  software, except for eQ-3's components under their license (HMSL).
   Contributions and pull requests are welcome.
-- **Control.** The system gives insight instead of deciding quietly: firmware updates for HmIP devices are deployed
-  only when you want them. Uploads show their progress and the time left; reboots, updates and restores show their
-  progress and the time until the system is back. The Status page gathers the warnings with the way to fix them, the
-  service messages, the load and the state of the components. Details: [walkthrough](docs/walkthrough/README.md)
-  (German).
-- **Modern.** A newly developed web interface instead of the old CCU WebUI: fast, usable on a phone, with a light
-  and a dark design, in German and English. The log viewer shows the journal per boot or across all boots (earlier
-  boots when the journal is kept on storage), filters by area among other things, follows new entries live, loads
-  more while scrolling and downloads the selection as a file. The system gets certificates by ACME if wanted (e.g.
-  Let's Encrypt or a CA of your own), and login works with a passkey or through your own identity provider (OIDC)
-  as well.
+- **Transparent.** The system shows what it does instead of deciding quietly: firmware updates for HmIP devices are
+  deployed only when you want them. Uploads, updates, reboots and restores show their progress and the time left. The
+  Status page gathers the warnings with the way to fix them, the service messages, the load and the state of the
+  components, and a log viewer shows the journal live, across earlier boots as well. Details:
+  [walkthrough](docs/walkthrough/README.md) (German).
+- **Modern.** A newly developed web interface instead of the old CCU WebUI: fast, usable on a phone too, with a
+  light and a dark design, in German and English. Updates come straight from the interface if wanted, with a choice
+  of channel. Backups run automatically if wanted, to network targets as well, can be encrypted, and old ones are
+  pruned by a rule. Users have graded rights, login works with a passkey or through your own identity provider (OIDC)
+  as well, and the system gets certificates by ACME if wanted (e.g. Let's Encrypt or a CA of your own).
 
 ## Installation
 

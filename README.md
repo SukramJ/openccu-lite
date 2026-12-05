@@ -57,19 +57,20 @@ Funkmodulerkennung wurden von Grund auf neu gestaltet.
   [Start, Update und Recovery](docs/boot.md).
 - **Frei.** Wie man sein System zusammenstellt und welche Software darauf läuft, entscheidet jeder selbst. Für das
   Anlernen, die Bedienung, die Anbindung an andere Systeme und die Automation auf dem System stehen jeweils mehrere
-  Alternativen bereit, die sich auch nebeneinander nutzen lassen. openccu-lite ist freie Software, ausgenommen die
-  Komponenten von eQ-3 unter deren Lizenz (HMSL). Beiträge und Pull Requests sind willkommen.
-- **Kontrolle.** Das System gibt Einblick, statt Entscheidungen still zu treffen: Firmware-Updates für HmIP-Geräte
-  werden nur bereitgestellt, wenn man es will. Uploads zeigen Fortschritt und Restzeit; Neustarts, Updates und
-  Wiederherstellungen zeigen Fortschritt und die Zeit, bis das System wieder da ist. Die Statusseite sammelt Warnungen
-  mit dem Weg zur Abhilfe, Servicemeldungen, Auslastung und den Zustand der Komponenten. Details:
+  Alternativen bereit, die sich auch nebeneinander nutzen lassen; eigene Anbindungen nutzen dokumentierte APIs mit
+  Tokens und Events per Push. openccu-lite ist freie Software, ausgenommen die Komponenten von eQ-3 unter deren
+  Lizenz (HMSL). Beiträge und Pull Requests sind willkommen.
+- **Transparent.** Das System zeigt, was es tut, statt still zu entscheiden: Firmware-Updates für HmIP-Geräte
+  werden nur bereitgestellt, wenn man es will. Uploads, Updates, Neustarts und Wiederherstellungen zeigen Fortschritt
+  und Restzeit. Die Statusseite sammelt Warnungen mit dem Weg zur Abhilfe, Servicemeldungen, Auslastung und den
+  Zustand der Komponenten, und ein Log-Viewer zeigt das Journal live, auch über frühere Boots. Details:
   [Rundgang](docs/walkthrough/README.md).
-- **Zeitgemäß.** Eine neu entwickelte Weboberfläche statt der alten CCU-WebUI: schnell, auf dem Handy bedienbar, mit
-  hellem und dunklem Design, auf Deutsch und Englisch. Der Log-Viewer zeigt das Journal pro Boot oder über alle Boots
-  (frühere Boots, wenn das Journal dauerhaft gespeichert wird), filtert unter anderem nach Bereich, folgt neuen
-  Einträgen live, lädt beim Scrollen nach und lädt das Gewählte als Datei herunter. Zertifikate holt das System auf
-  Wunsch per ACME (z. B. Let's Encrypt oder eine eigene CA), und anmelden geht auch per Passkey oder über einen eigenen
-  Identity-Provider (OIDC).
+- **Zeitgemäß.** Eine neu entwickelte Weboberfläche statt der alten CCU-WebUI: schnell, auch auf dem Handy bedienbar, mit
+  hellem und dunklem Design, auf Deutsch und Englisch. Updates kommen auf Wunsch direkt aus der Oberfläche, mit
+  wählbarem Kanal. Backups laufen auf Wunsch automatisch, auch auf Ziele im Netzwerk, können verschlüsselt werden,
+  und alte werden nach einer Regel aufgeräumt. Benutzer haben abgestufte Rechte, anmelden geht auch per Passkey oder
+  über einen eigenen Identity-Provider (OIDC), und Zertifikate holt das System auf Wunsch per ACME (z. B. Let's Encrypt
+  oder eine eigene CA).
 
 ## Installation
 
