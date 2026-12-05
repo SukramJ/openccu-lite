@@ -180,6 +180,8 @@ There are several ways to automate, side by side. Which one fits is everyone's o
 
 These addons cannot be installed on a CCU3 or on OpenCCU.
 
+- [lite-addon-alarm](https://github.com/openccu-lite/lite-addon-alarm) - an alarm system: areas, perimeter and full
+  protection, entry and exit delays, sirens and lights with a time limit, alarm memory and alarm log (pre-release)
 - [lite-addon-forwarder](https://github.com/openccu-lite/lite-addon-forwarder) - forwarding events and system data to
   InfluxDB, Prometheus, Elasticsearch, SQL databases, syslog, Loki, webhooks and more
 - [lite-addon-homebrew](https://github.com/openccu-lite/lite-addon-homebrew) - homebrew devices (`HB-*`, AskSin++):

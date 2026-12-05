@@ -184,6 +184,9 @@ Für Automationen gibt es mehrere Wege nebeneinander. Welcher passt, entscheidet
 
 Diese Addons lassen sich nicht auf einer CCU3 oder auf OpenCCU installieren.
 
+- [lite-addon-alarm](https://github.com/openccu-lite/lite-addon-alarm) - Alarmanlage: Bereiche, Hüllschutz und Vollschutz,
+  Eingangs- und Ausgangsverzögerung, Sirenen und Lichter mit Zeitbegrenzung, Alarmspeicher und Alarmprotokoll
+  (Vorabversion)
 - [lite-addon-forwarder](https://github.com/openccu-lite/lite-addon-forwarder) - Events und Systemdaten an InfluxDB,
   Prometheus, Elasticsearch, SQL-Datenbanken, Syslog, Loki, Webhooks u. a. weiterleiten
 - [lite-addon-homebrew](https://github.com/openccu-lite/lite-addon-homebrew) - Homebrew-Geräte (`HB-*`, AskSin++):
