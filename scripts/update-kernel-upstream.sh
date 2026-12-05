@@ -1,15 +1,25 @@
 #!/bin/bash
 # shellcheck source=/dev/null
+# openccu-lite: pins the kernel.org longterm kernel of lite's VM product (x86_64-ova) - the newest
+# 6.18.y without an argument - and writes its hash from kernel.org's sha256sums.asc into linux.hash
+# and linux-headers.hash, once a download of the archive hashes the same. Upstream's configs are
+# left to upstream's merges.
+# Usage: scripts/update-kernel-upstream.sh [<6.18.n>]
 set -e
 set -o pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/utils/utils.sh"
+source "${SCRIPT_DIR}/utils/lite-pin.sh"
 
+CONFIGS=(buildroot-external/configs/x86_64-ova.config)
 PACKAGE_NAME="linux"
 PROJECT_URL="https://cdn.kernel.org/pub/linux/kernel/v6.x"
-#ARCHIVE_URL="${PROJECT_URL}/${PACKAGE_NAME}-${ID}.tar.xz"
 CHECKSUM_URL="${PROJECT_URL}/sha256sums.asc"
+VAR=BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE
+HASH_FILES=("buildroot-external/patches/${PACKAGE_NAME}/${PACKAGE_NAME}.hash"
+  "buildroot-external/patches/${PACKAGE_NAME}-headers/${PACKAGE_NAME}-headers.hash")
+CURRENT_VERSION=$(lite_config_value "${VAR}" "${CONFIGS[@]}")
 
 # extract sha256 checksum
 if ! wget --passive-ftp -nd -t 3 --spider "${CHECKSUM_URL}"; then
@@ -22,35 +32,23 @@ if [[ -z "${ID}" ]]; then
   echo "Failed to resolve latest ${PACKAGE_NAME} 6.18.x version from ${CHECKSUM_URL}" >&2
   exit 1
 fi
-ARCHIVE_HASH=$(echo "${CHECKSUM_CONTENT}" | grep "${PACKAGE_NAME}-${ID}.tar.xz" | awk '{ print $1 }')
+ARCHIVE="${PACKAGE_NAME}-${ID}.tar.xz"
+ARCHIVE_HASH=$(echo "${CHECKSUM_CONTENT}" | awk -v n="${ARCHIVE}" '$2 == n { print $1 }')
 if [[ -z "${ARCHIVE_HASH}" ]]; then
-  echo "no hash found for ${PACKAGE_NAME}-${ID}.tar.xz"
+  echo "no hash found for ${ARCHIVE}" >&2
   exit 1
 fi
+# and our own download of the archive must hash as kernel.org says
+lite_archive_sha256 "${PROJECT_URL}/${ARCHIVE}" "${ARCHIVE_HASH}" >/dev/null
 
-EXPECTED_HASH_LINE="sha256  ${ARCHIVE_HASH}  ${PACKAGE_NAME}-${ID}.tar.xz"
-CURRENT_VERSION_LIST=$(grep -oE 'BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="[^"]+"' buildroot-external/configs/{odroid-*,ova,generic-*,tinkerboard2}.config | sed -E 's/.*"([^"]+)"/\1/' | sort -u)
-if [[ $(echo "${CURRENT_VERSION_LIST}" | wc -l) -ne 1 ]]; then
-  echo "${PACKAGE_NAME}: inconsistent kernel versions found across target configs, refusing to auto-update" >&2
-  exit 1
+# hash files first: a refusal there leaves the configs as they were
+for h in "${HASH_FILES[@]}"; do
+  lite_hash_set "${h}" "${ARCHIVE_HASH}" "${ARCHIVE}"
+done
+sed -i "s|^${VAR}=\".*\"$|${VAR}=\"${ID}\"|" "${CONFIGS[@]}"
+if [[ "${CURRENT_VERSION}" != "${ID}" ]]; then
+  for h in "${HASH_FILES[@]}"; do
+    lite_hash_drop_unused "${h}" "${PACKAGE_NAME}-${CURRENT_VERSION}.tar.xz" "${VAR}=\"${CURRENT_VERSION}\""
+  done
 fi
-CURRENT_VERSION="${CURRENT_VERSION_LIST}"
-HASH_LINE_COUNT=$(grep -Ec "^sha256[[:space:]]+[[:alnum:]]+[[:space:]]+${PACKAGE_NAME}-.*\\.tar\\.xz$" "buildroot-external/patches/${PACKAGE_NAME}/${PACKAGE_NAME}.hash")
-HEADERS_HASH_LINE_COUNT=$(grep -Ec "^sha256[[:space:]]+[[:alnum:]]+[[:space:]]+${PACKAGE_NAME}-.*\\.tar\\.xz$" "buildroot-external/patches/${PACKAGE_NAME}-headers/${PACKAGE_NAME}-headers.hash")
-if [[ "${CURRENT_VERSION}" == "${ID}" ]] \
-  && grep -Fxq "${EXPECTED_HASH_LINE}" "buildroot-external/patches/${PACKAGE_NAME}/${PACKAGE_NAME}.hash" \
-  && grep -Fxq "${EXPECTED_HASH_LINE}" "buildroot-external/patches/${PACKAGE_NAME}-headers/${PACKAGE_NAME}-headers.hash" \
-  && [[ "${HASH_LINE_COUNT}" -eq 1 ]] \
-  && [[ "${HEADERS_HASH_LINE_COUNT}" -eq 1 ]]; then
-  echo "${PACKAGE_NAME}: version ${ID} is already current, no config or hash updates required"
-  exit 0
-fi
-
-# update kconfig file
-sed -i "s/BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE=\".*\"/BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE=\"${ID}\"/g" buildroot-external/configs/{odroid-*,ova,generic-*,tinkerboard2}.config
-
-# update hash files
-sed -i "/${PACKAGE_NAME}-${CURRENT_VERSION}\.tar\.xz/d" "buildroot-external/patches/${PACKAGE_NAME}/${PACKAGE_NAME}.hash"
-echo "sha256  ${ARCHIVE_HASH}  ${PACKAGE_NAME}-${ID}.tar.xz" >>"buildroot-external/patches/${PACKAGE_NAME}/${PACKAGE_NAME}.hash"
-sed -i "/${PACKAGE_NAME}-${CURRENT_VERSION}\.tar\.xz/d" "buildroot-external/patches/${PACKAGE_NAME}-headers/${PACKAGE_NAME}-headers.hash"
-echo "sha256  ${ARCHIVE_HASH}  ${PACKAGE_NAME}-${ID}.tar.xz" >>"buildroot-external/patches/${PACKAGE_NAME}-headers/${PACKAGE_NAME}-headers.hash"
+echo "${PACKAGE_NAME}: ${CURRENT_VERSION} -> ${ID} (${ARCHIVE_HASH})"
