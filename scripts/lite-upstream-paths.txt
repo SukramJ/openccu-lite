@@ -49,8 +49,45 @@ ours scripts/install-proxmox.sh
 ours scripts/update-generic_raw_uart.sh
 ours scripts/update-detect_radio_module.sh
 
+# the kernel and firmware bump helpers: they pin lite's configs, not upstream's (task 555)
+ours scripts/update-rpi-kernel.sh
+ours scripts/update-rpi-firmware.sh
+ours scripts/update-kernel-upstream.sh
+
 # the ReGa WebUI's update check
 remove release/LATEST-VERSION.js
+
+# upstream's tools lite has no use for (task 554): bump scripts of packages no lite product
+# enables, run only by upstream's dependency-updates workflow; the OpenCCU-Base updater (lite pins
+# its OpenCCU-Base fork's tag by hand); the LTS backports; the manual ReGa/WebUI encoding checks;
+# the retired ReGa script injection test
+remove scripts/update-cloudmatic.sh
+remove scripts/update-neoserver.sh
+remove scripts/update-daemonize.sh
+remove scripts/update-tailscale.sh
+remove scripts/update-picod.sh
+remove scripts/update-raspi-fanshim.sh
+remove scripts/update-wiringpi-rpi.sh
+remove scripts/update-wiringpi-odroid.sh
+remove scripts/update-codemirror.sh
+remove scripts/update-occu.sh
+remove scripts/update-openccu-base.sh
+remove scripts/backport_prs_to_lts.sh
+remove docs/LTS_RELEASE_PLAYBOOK.md
+remove scripts/testcases/curl-test.sh
+remove scripts/testcases/json-test.sh
+remove scripts/testcases/rega-test.sh
+remove scripts/testcases/xmlapi-test.sh
+remove scripts/testcases/tcl-test.tcl
+remove scripts/testcases/security/
+
+# OpenCCU's Raspberry Pi Imager feeds, their bump script and OpenCCU's logo
+remove release/rpi-imager*
+remove release/logo.png
+
+# the linter configs of upstream's removed CI
+remove .yamllint
+remove .markdownlint.yml
 
 # community files
 remove CODE_OF_CONDUCT.md

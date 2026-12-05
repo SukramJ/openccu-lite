@@ -35,7 +35,8 @@ Build wall time is **not** a fair comparison and is recorded only for planning: 
 ## The running system
 
 From `scripts/lite-boot-test.sh` against the image above, `docker run --privileged --read-only`
-with `/usr/local` as a volume:
+with `/usr/local` as a volume (the script went with the container product in 2026-09; the numbers
+are kept as measured):
 
 - **Boot to `startupFinished`: 10–28 s** (the spread is the SSL certificate generation on first
   boot). No init script hangs, none fails.

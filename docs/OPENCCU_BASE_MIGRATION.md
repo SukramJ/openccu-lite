@@ -36,16 +36,9 @@ Parity validation should verify at least:
 
 ## Version maintenance
 
-`scripts/update-openccu-base.sh` updates `OPENCCU_BASE_VERSION` using the
-current pin mode:
-
-- if `OPENCCU_BASE_VERSION` is a release version, it resolves the latest stable
-  OpenCCU-Base release tag and updates release-to-release.
-- if `OPENCCU_BASE_VERSION` is a 40-character commit SHA, it resolves OpenCCU-Base
-  `HEAD` and updates SHA-to-SHA.
-
-To intentionally switch pin mode (release↔SHA), pass the target version/SHA as
-an explicit script argument.
+`OPENCCU_BASE_VERSION` and `openccu-base.hash` are set by hand: upstream's
+`scripts/update-openccu-base.sh` is not carried by openccu-lite (it is in the
+git history, should a return to OpenCCU's own releases want it back).
 `OPENCCU_BASE_COMPAT_VERSION` is the OpenCCU release identity and must be
 reviewed and adjusted manually whenever the imported baseline changes.
 
@@ -54,10 +47,9 @@ tree upstream's updater clones) and prunes it right after the extract to the
 paths `buildroot-external/package/openccu-base/openccu-base-paths.txt` lists
 (`scripts/prune_source.py` there, a post-extract hook of `openccu-base` and
 `eq3_char_loop`): the build sees nothing else, and the extract fails when an
-entry names nothing in the archive. The updater downloads that archive and
-writes its hash and the licence files' hashes into `openccu-base.hash`; a new
-Base release that moved or dropped a listed path then fails at the extract,
-not silently in the image.
+entry names nothing in the archive. `openccu-base.hash` holds that archive's
+hash and the licence files' hashes; a new Base release that moved or dropped a
+listed path then fails at the extract, not silently in the image.
 
 While a fix from OpenCCU-Base's `main` is needed before its next release, the
 package is built from the branch `lite` of the fork `openccu-lite/OpenCCU-Base`
@@ -69,8 +61,8 @@ round tags the fork commit it builds with the image version, annotated
 `$(call github,openccu-lite,OpenCCU-Base,$(OPENCCU_BASE_VERSION))`,
 `OPENCCU_BASE_VERSION` the tag, `openccu-base.hash` the hash of GitHub's
 archive of that tag, and `OPENCCU_BASE_COMPAT_VERSION` stays the release. A tag
-never moves once pushed. The updater refuses to run then; at the next release
-set the site back to OpenCCU's and run it with the tag as its argument.
+never moves once pushed. At the next release that carries all the fixes, set
+the site back to OpenCCU's and pin that release the same way.
 
 ## 32-bit compatibility libraries
 

@@ -100,6 +100,8 @@ jobs:
         run: sh scripts/testcases/lite-sbom-kernel-test.sh
       - name: The piVCCU packages' bump helpers pin the fork
         run: sh scripts/testcases/lite-pivccu-update-test.sh
+      - name: The kernel and firmware bump helpers write lite's configs
+        run: sh scripts/testcases/lite-kernel-bump-test.sh
       - name: The nested builds are keyed on their own inputs
         run: sh scripts/testcases/lite-nested-build-keys-test.sh
       - name: The boot order and the boot path
@@ -119,6 +121,7 @@ jobs:
           sh scripts/testcases/lite-addon-delay-test.sh
           sh scripts/testcases/lite-addon-own-test.sh
           sh scripts/testcases/lite-lighttpd-addon-socket-test.sh
+          sh scripts/testcases/lite-lighttpd-reload-test.sh
           sh scripts/testcases/lite-addon-payload-test.sh
           sh scripts/testcases/lite-radio-gate-test.sh
           sh scripts/testcases/lite-hmip-start-watch-test.sh

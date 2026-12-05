@@ -141,6 +141,11 @@ jobs:
         # tag or a commit on its lite (never a branch, never Alex's master), the hash from two equal
         # downloads, and change only the _VERSION and the archive's hash line
         run: sh scripts/testcases/lite-pivccu-update-test.sh
+      - name: The kernel and firmware bump helpers write lite's configs
+        # task 555: update-rpi-kernel.sh, update-rpi-firmware.sh and update-kernel-upstream.sh pin
+        # aarch64-rpi3/-rpi4 and x86_64-ova, not upstream's configs; the current pins change nothing,
+        # an old hash line goes only when no config names it, a changed archive hash is refused
+        run: sh scripts/testcases/lite-kernel-bump-test.sh
       - name: The nested builds are keyed on their own inputs
         # task 353: multilib32's and the recovery's build directories do not name OpenCCU-Base's
         # version, every variable they pass to their nested build is one of their inputs, and a
@@ -153,9 +158,9 @@ jobs:
         # confined addons, and that step's wrapper against a current and an older occulited; the
         # addon-rc wrapper's inside/outside decision and the init pass over rc.d (never a .script); the
         # boot path's scripts (HB-RF-ETH wait, board-serial fallback, no flash at boot, the clock
-        # gate, lighttpd's stop wait, the CA bundle) against stand-ins; the writable extension
-        # directories (the layers on the userfs, the overlay or bound copy, the repair and the reset)
-        # against stand-ins for mount, umount and modprobe
+        # gate, lighttpd's stop wait and its reload only on a change, the CA bundle) against stand-ins;
+        # the writable extension directories (the layers on the userfs, the overlay or bound copy, the
+        # repair and the reset) against stand-ins for mount, umount and modprobe
         run: |
           sh scripts/testcases/lite-unit-order-test.sh
           sh scripts/testcases/lite-userfs-hold-test.sh
@@ -172,6 +177,7 @@ jobs:
           sh scripts/testcases/lite-addon-delay-test.sh
           sh scripts/testcases/lite-addon-own-test.sh
           sh scripts/testcases/lite-lighttpd-addon-socket-test.sh
+          sh scripts/testcases/lite-lighttpd-reload-test.sh
           sh scripts/testcases/lite-addon-payload-test.sh
           sh scripts/testcases/lite-radio-gate-test.sh
           sh scripts/testcases/lite-hmip-start-watch-test.sh
