@@ -79,7 +79,10 @@ Which hardware has proven itself and what speaks against a VM: [recommendations]
   existing VM can be switched to UEFI once it runs a version that supports it: an update brings the UEFI boot
   loader along. On Proxmox, `qm importovf` leaves the disk at the image's own size, with almost no room for data:
   grow it before the first start, e.g. `qm resize <vmid> sata0 8G` (the data partition takes the new space at the
-  next start), or let the script below set the VM up, which does it.
+  next start), or let the script below set the VM up, which does it. The image brings the QEMU guest agent: switch on
+  the VM's *QEMU Guest Agent* option (Proxmox: *Options*; then stop the VM and start it again) and the host can shut
+  the system down cleanly, show its IP address and take consistent backups. *System → Hardware* shows the
+  hypervisor and whether the agent runs.
 - **Proxmox by script:** as root on the Proxmox VE host, a script creates the VM in one step (`--help` lists the
   options; `--bios ovmf` creates it with UEFI instead of SeaBIOS):
   `bash -c "$(wget -qLO - https://raw.githubusercontent.com/openccu-lite/openccu-lite/main/scripts/install-proxmox.sh)"`

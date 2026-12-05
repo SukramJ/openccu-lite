@@ -83,7 +83,10 @@ Welche Hardware sich bewährt hat und was gegen eine VM spricht: [Empfehlungen](
   Eine bestehende VM lässt sich auf UEFI umstellen, sobald sie eine Version mit UEFI-Unterstützung hat: ein Update
   bringt den UEFI-Bootloader mit. Unter Proxmox belässt `qm importovf` die Disk bei der Größe des Images, mit kaum
   Platz für Daten: vor dem ersten Start vergrößern, z. B. `qm resize <vmid> sata0 8G` (die Datenpartition übernimmt
-  den Platz beim nächsten Start), oder die VM mit dem Script unten anlegen, das das erledigt.
+  den Platz beim nächsten Start), oder die VM mit dem Script unten anlegen, das das erledigt. Der QEMU Guest Agent ist
+  im Image: Ist die Option *QEMU Guest Agent* der VM an (Proxmox: *Optionen*; danach die VM anhalten und neu
+  starten), fährt der Host das System sauber herunter, zeigt seine IP-Adresse und legt konsistente Sicherungen an.
+  *System → Hardware* zeigt den Hypervisor und ob der Agent läuft.
 - **Proxmox per Script:** als root auf dem Proxmox-VE-Host legt ein Script die VM in einem Schritt an (`--help` zeigt
   die Optionen; `--bios ovmf` legt sie mit UEFI statt SeaBIOS an):
   `bash -c "$(wget -qLO - https://raw.githubusercontent.com/openccu-lite/openccu-lite/main/scripts/install-proxmox.sh)"`
