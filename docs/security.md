@@ -76,7 +76,7 @@ vulnerability: [SECURITY.md](../SECURITY.md); published advisories:
 
 **What is known to be missing** (see [Known gaps](#known-gaps)): releases are checked against a published SHA-256 but
 not signed; HTTP is the default; the radio keys are stored in clear; addon pages share the shell's origin; the
-interface daemons' RPC ports on the loopback have no authentication.
+interface daemons' RPC ports on the loopback have no authentication; the recovery system's menu needs no login.
 
 ## What listens where
 
@@ -89,6 +89,10 @@ interface daemons' RPC ports on the loopback have no authentication.
 | sshd | the LAN, 22, only while SSH is switched on; the firewall opens it for the local networks only | the administrator |
 | lighttpd, classic RPC | the LAN, 2001/2010/9292/2000 (plain) and 42001/42010/49292/42000 (TLS), only while switched on | CCU clients off the system |
 | lighttpd, an addon's web ingress | the Unix socket `/run/lighttpd-addons/<id>/proxy.sock` (PROXY protocol), one per addon whose manifest declares `runtime.web_ingress` | that addon alone |
+| `occulited`, the interface daemons' events | `127.0.0.1:8184` | the interface daemons, and anything else on the system (no authentication, like their own ports) |
+| an addon's interface process (`runtime.rpc_interface`) | the loopback, the port its manifest names (lite-addon-logic 31310, lite-addon-alarm 31320) | occulited and through it lite-rpc; anything else on the system, without a credential |
+| an addon's backup target | the Unix socket `/run/occulite/backup-targets/<id>/target.sock` | occulited alone |
+| the recovery system, in the system's place during an update or when it was started | the LAN, 80 (plain HTTP) and 443 | whoever reaches it: its menu needs no login ([TLS and certificates](#tls-and-certificates)) |
 
 The fixed ports of the system that lie in the kernel's ephemeral range (32768-60999) - hmipserver's 39292 and udp
 43438, occulited's udp 43439 (its answer to eQ-3's network discovery) and the classic RPC TLS ports 42000, 42001, 42010
@@ -159,14 +163,16 @@ socket's directory is reachable for that addon's group alone. The mechanism and 
   cookie is `HttpOnly`, `SameSite=Lax`, `Secure` with the `__Secure-` prefix over HTTPS, and scoped to `/api`; a
   separate gate cookie with `Path=/addons/` opens the addon pages and is no credential on the API. occulited keeps
   sessions **only as the SHA-256 of their id** — in memory, in its session store and in the gate's mirror on tmpfs —
-  so no id is written anywhere. Sessions survive a restart and a reboot; the store is in no backup. A logout,
+  so no id is written anywhere. Sessions survive a restart and a reboot (after a power loss those opened since the
+store's last copy to the userfs are gone); the store is in no backup. A logout,
   *sign out everywhere*, a password change, a changed level or a removed account end the sessions concerned, also when
   the change is made on the console. A program that only asks whether a session still stands
   (`GET /api/auth/v1/state?peek=1`) does not refresh its idle timer: an addon that holds something open for a session
   and polls it cannot keep the session alive; every other call counts as activity.
-- **Confirmation inside a session**: the device key sheet, adding an SSH key, setting root's password and adding or
-  removing a passkey ask for the password again (or a fresh login at the provider). The ticket is single use, 60
-  seconds, bound to the session and the path.
+- **Confirmation inside a session**: the device key sheet, adding an SSH key, arming an addon's key for root, setting
+  root's password, adding or removing a passkey, downloading an unencrypted backup while encryption is set up and
+  approving a program's request for backups ask for the password again (or a fresh login at the provider; the
+  approval also takes a passkey). The ticket is single use, 60 seconds, bound to the session and the path.
 - **Authentication off** (`auth.mode: off`, System → Users → Authentication): every caller is one anonymous
   administrator. It is meant for a system alone on a trusted network; the shell shows it in the warning colour. It
   takes effect at the next start of occulited, so a mistaken switch is undone by editing `occulited.json`.
@@ -177,21 +183,24 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
 ## API tokens and scopes
 
 - **Tokens** (`olt_…`, 128 bits) are shown once and stored as SHA-256. Each carries **scopes** — `meta:read`,
-  `meta:write`, `system:read`, `logs:read`, `system:write`, `addons:write`, `power`, `backup`, `led`, `radio:keys`,
-  `auth:admin`, the RPC tiers `rpc:read` … `rpc:admin`, or Full access (`*`) — and optionally an expiry and the
+  `meta:write`, `system:read`, `logs:read`, `system:write`, `addons:write`, `power` (and `power:halt`, powering off
+  alone), `backup`, `led`, `radio:keys`, `regadom:read` (the CCU's ReGa database kept after a switch), `auth:admin`,
+  the RPC tiers `rpc:read` … `rpc:admin`, or Full access (`*`) — and optionally an expiry and the
   address ranges it may come from. The route table and what each scope opens are in
   [system-api.md → Scopes](https://github.com/openccu-lite/occulited/blob/master/docs/system-api.md#scopes). A token
   is sent as `Authorization: Bearer` or as the password of HTTP basic authentication (for XML-RPC libraries) — **never
   in the URL**: since 1.3.0 the API reads no credential from `?sid=`, neither a token nor a session id, and answers
   such a request `401` with a message that names the header. `?sid=` lives on under `/addons/` alone, where the gate
   takes the CCU's legacy alias for the addon pages that need it - never the session id (since 2.1.0), never a token.
+  On the console root lists and revokes tokens with `occulited token list` and `occulited token delete`.
 - **The local token** `/usr/local/etc/occulite/local-token` is world-readable on purpose: every program on the system
   may read names and rooms with it. It holds **`meta:read` alone**.
 - **An addon's own token** comes from its manifest's `runtime.api_scopes`: minted at every start into
   `/run/occulite/addon-tokens/<id>.api` (0600, the addon's user), never written to `users.json`, gone with the addon.
   It never carries `*`, `auth:admin`, `power`, `backup`, `radio:keys` or a scope for another addon's pages; a
-  declaration naming one is logged and left out. So an addon cannot reboot or halt the system or download a backup
-  through the API. Two scopes exist for an addon's own token alone - no token made by a person carries them:
+  declaration naming one is logged and left out. So an addon cannot reboot the system or download a backup
+  through the API; powering it off is the one part of `power` an addon may declare (`power:halt`, for a UPS addon).
+  Two scopes exist for an addon's own token alone - no token made by a person carries them:
   `timers:addon` (its own timers, see *Addons and confinement*) and `meta:interface` (the names of its own
   interface's devices).
 - **The install token** `/run/occulite/install-token` (root, 0600) opens one route, from the system itself, so that an
@@ -246,7 +255,10 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
 - **SSH** is off by default (`sshd.service` exits while it is off). With it on, the firewall opens 22 for the local
   networks; root's `authorized_keys` and password are set on the SSH page, and an option refuses password logins
   (keys only). The server offers the hybrid post-quantum key exchange `mlkem768x25519-sha256` first, then classic
-  ones for older clients, and the AEAD ciphers (chacha20-poly1305, aes-gcm) before aes-ctr.
+  ones for older clients, and the AEAD ciphers (chacha20-poly1305, aes-gcm) before aes-ctr. **An addon's key for
+  root**: for an addon that is a terminal the system can write one key line of its own making - from the loopback
+  only, with an expiry time 30 to 120 seconds ahead - which an administrator *arms* with the password each time; a
+  token cannot. The Status page warns while such a line exists. No addon of the catalogue uses it today.
 - **The Control app's public mode** (System → Remote access, off by default): a request without a session on the
   app's paths becomes the public account, which may read and operate devices but reaches nothing of the
   administration, the metadata's writes, the accounts or the tokens. Anyone who reaches the web port operates the
@@ -287,8 +299,11 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
   certificate is copied into the recovery's RAM with hard time limits, size-capped and checked (certificate, key,
   the key belonging to the certificate); a missing, broken or unreadable one, or a userfs that hangs, means HTTP
   only. The recovery never creates a certificate, sends no HSTS and no redirect, and its menu needs no login, as
-  before: whoever reaches it on the network reaches the system's storage. The session cookie a browser sends it is
-  not read and not logged.
+  before: whoever reaches it on the network reaches the system's storage - a backup with the radio keys, a restore,
+  an install, the factory reset, the reset of the administrators' access. The system's firewall does not run there.
+  What limits it is time and the network: the recovery runs for the minutes of an update, with the install holding
+  the one lock its actions share, and otherwise only when somebody started it (threat model R14). The session cookie
+  a browser sends it is not read and not logged.
 
 ## Addons and confinement
 
@@ -302,7 +317,10 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
 - **Its start script runs as its user too**: `info`, `init` and `uninstall` of a confined addon run under its user, not
   as root. The system removes as root what the script cannot (its emptied directories, its web link).
 - **What a manifest may declare** for a confined addon: groups, capabilities, writable paths, data directories, ports,
-  API scopes, a web ingress. The validator refuses root-equivalent capabilities (`CAP_SYS_ADMIN`, `CAP_DAC_OVERRIDE`,
+  API scopes, a web ingress, commands for the shell's `PATH`, timers, an interface of its own, device data, its part
+  in the backup, systemd's watchdog. The system goes by its own stored copy of the manifest, taken from the package
+  before any of its code runs, and the Addons page shows before the install what the addon asks for and how it will
+  run. The validator refuses root-equivalent capabilities (`CAP_SYS_ADMIN`, `CAP_DAC_OVERRIDE`,
   `CAP_SETUID`, `CAP_NET_ADMIN` and the like) and groups (the helper's group `occulite` among them), values that would
   add a line to the unit, and ingress ranges that hold the loopback or are wider than /8 (IPv4) or /32 (IPv6). The
   `usbstorage` group (FAT/exFAT/NTFS sticks, which may hold backups) is given only to an addon that declares it.
@@ -311,8 +329,9 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
   `include_shell`, no socket, a proxy target on this system only).
 - **Root addons** run without `CAP_SYS_ADMIN` unless their manifest asks for it, so they cannot remount the system
   partition; the system offers writable extension directories instead.
-- **What a confined addon still reaches**: the loopback, and with it the interface daemons' RPC and every device; the
-  local token's names and rooms; its own token's scopes; the ports opened for it; the system's TLS key (`certs`). It
+- **What a confined addon still reaches**: the loopback, and with it the interface daemons' RPC and every device, and
+  the other addons' loopback ports; the local token's names and rooms; its own token's scopes; the ports opened for
+  it; the system's TLS key (`certs`). It
   does not reach the radio keys, occulited's state, another addon's tree or root.
 - **An addon's own timers** (manifest `runtime.timers`, the scope `timers:addon`): an addon that runs jobs on a
   schedule makes timers `local-<id>-<name>` through the API with its own token, and only its own. It hands over the
@@ -335,8 +354,23 @@ breached passwords ([security-asvs.md](security-asvs.md) V6.2 says why).
   **root's password is typed into a page on the system's origin**, which other addons' pages share - such a page
   cannot open or reach a shell session, but it can imitate the sign-in sheet. A compromise of the addon's confined
   service is root from the user's next sign-in on, not before (threat model R13).
+- **An interface of its own** (manifest `runtime.rpc_interface`; lite-addon-logic's programs and system variables,
+  lite-addon-alarm's areas): the addon speaks the interface daemons' XML-RPC on a loopback port, and the system lists
+  it beside them. lite-rpc offers it to programs on the network under the same tokens and tiers. On the system itself
+  the port is as open as the interface daemons': every other addon can call it without a credential - set a variable,
+  run a program, and arm or disarm an alarm area where that area allows the interface to (off by default; threat
+  model B5g).
+- **Device data** (manifest `devices`; lite-addon-homebrew): descriptions, pictures and device database entries for
+  devices the image does not know. The addon writes none of it: the privilege helper checks the declared files
+  (names, sizes, well-formed XML, PNG, no device type and no file name that is taken already) and places root-owned
+  copies where rfd and the device pages read them; the uninstall removes exactly these.
+- **In the backup** (manifest `backup`): before every backup the system runs the addon's hook - as the addon's user,
+  in its confinement, with a time limit - so that the addon's data is consistent in the archive. An addon can also
+  **provide backup targets** (lite-addon-sync: a cloud storage): the system hands it the backup over a socket only
+  the two of them reach, and **only ever an encrypted one** - such a target cannot be set up without a recovery key.
 - **No quota**: an addon can fill the userfs or the journal (threat model R5).
-- **`requires.lite`** in a manifest is checked for its form only; an install on an older release is not refused yet.
+- **`requires.lite`** in a manifest names the oldest openccu-lite the addon runs on: an install or update on an older
+  system is refused before anything is unpacked, and a package for another architecture before its code runs.
 
 The addon author's view of all this is in [addons.md](addons.md).
 
@@ -349,16 +383,19 @@ account and policy, staging an update — goes over the socket `/run/occulite/he
 `occulited helper`, which does **only what its allowlist names**:
 
 - programs by name, each with the **argument shapes** occulited builds (a `systemctl` verb table, two kinds of
-  transient unit, a pid the helper checks itself for `kill`, one action word for the init scripts);
+  transient unit, a pid the helper checks itself for `kill`, one action word for the init scripts) - no shell is
+  among them;
 - file writes under a short list of prefixes — **never** into files root later runs or obeys (an addon's rc.d entry,
   the addon web trees, the addon policy drop-ins, the addons' own directories), and never into the files of a named
   operation;
 - named operations on exact paths for the sensitive cases: root's password (one hash into one line of `shadow`, which
   occulited never reads), root's `authorized_keys`, ending an SSH session, the certificate, an addon's account and
   policy files, the ownership of an addon's tree, taking the group and world write bits off the six root-owned parents
-  of the addon directories (only ever taking bits away), a disk's SMART read (exactly `smartctl -j -H -A -i <disk>`),
-  the Pi firmware's throttling state (exactly `vcgencmd get_throttled`), the log files' names and sizes in an addon's
-  directory (never their content), an X-Sendfile file handed back as a descriptor.
+  of the addon directories (only ever taking bits away), an addon's commands for the shell's `PATH`, its device data
+  and its backup hook (each from the stored manifest, never from the request), a disk's SMART read (exactly
+  `smartctl -j -H -A -i <disk>`), the Pi firmware's throttling state (exactly `vcgencmd get_throttled`) and the
+  kernel log's undervoltage lines, the userfs's two write options, an interface's three IPv6 settings, the log files'
+  names and sizes in an addon's directory (never their content), an X-Sendfile file handed back as a descriptor.
 
 The helper resolves every path itself, follows only the image's own symlinks, and acts through directory descriptors
 with `O_NOFOLLOW`; a refusal is logged. The operations, their checks and the bugs found at this boundary are in the
@@ -376,7 +413,9 @@ own user with **no capabilities** (`CapabilityBoundingSet=` empty), `NoNewPrivil
 write access to its own files only, and restricted address families; they listen on the loopback. Their RPC ports
 have **no authentication**: anything on the system, every addon included, can switch devices through them. That is
 the CCU's design and the reason classic RPC is off by default; lite-rpc on the web port is the authenticated way in
-from outside.
+from outside. The same holds for the port on which occulited takes the daemons' events (`127.0.0.1:8184`): a program
+on the system can report a value in an interface's name. An addon's own interface process
+([Addons and confinement](#addons-and-confinement)) stands beside eQ-3's here, under its addon's user.
 
 ## Radio keys
 
@@ -400,9 +439,13 @@ from outside.
   pre-resolved copy) for the update channel you chose (stable, beta or dev). A download is checked against the
   release's **published SHA-256** before it is staged; a sum that cannot be read fails the download, and a release
   without a sum file is staged with a warning that it is not verified. The file's kind
-  is read from its content, the space it needs is checked at staging and again at install, and the recovery system
-  checks kind, board and space once more before it writes the system partitions. The Status page watches the system
-  come back, and a boot that does not complete falls back to the previous system.
+  is read from its content, the space it needs is checked at staging and again at install, and the staged file is
+  read in full before the reboot: every member to its end, the checksums in the archive, the image's platform against
+  this hardware. The recovery system checks kind, board and space once more, compares a release's image with the
+  archive's checksum before and while it writes, and after a write that did not finish tries once more and then
+  waits instead of starting a half-written system. The Status page watches the system come back, a boot that does
+  not complete falls back to the previous system, and three minutes after the first start the Updates page says
+  whether the update succeeded.
 - **Not signed.** The sum comes from the same place as the file, so it proves the download is whole, not who made it
   (threat model R3).
 - **Addons** from the catalogue are checked against a `.sha256` where the release publishes one; installing an addon
@@ -440,8 +483,11 @@ from outside.
   pairing, can ask for the unencrypted file with `?encrypted=false` and is not asked, so such a token is as sensitive
   as the backup itself. age proves integrity, not authorship: a restore also
   checks the BidCos key's signature.
-- **Targets**: a USB stick, an SMB or NFS share (mounted `nosuid,nodev,noexec`), or an SFTP server whose host key you
-  compare and pin.
+- **Targets**: a USB stick, an SMB or NFS share (mounted `nosuid,nodev,noexec`), an SFTP server whose host key you
+  compare and pin, or a place an addon provides (a cloud storage), which only ever gets encrypted backups. A FAT,
+  exFAT or NTFS stick is readable and writable for the `usbstorage` group, which an addon joins only by declaring it.
+- **The journal's copies** on a USB stick or a network share (System → Storage) are not encrypted: who signed in
+  from where and what the devices reported is readable for whoever reads that stick or share.
 - The recovery system's restore takes plain `.sbk` only; decrypt with `age -d` on a PC first.
 
 ## Build hardening
@@ -464,12 +510,20 @@ accepted and what would remove it.
 - **The radio keys are in clear** on the storage and in every unencrypted backup (R6). Physical access ends everything
   (R7).
 - **Addon pages share the shell's origin** (R1); a malicious addon page acts with the user's rights.
-- **The interface daemons' loopback ports have no authentication** (R2): every addon reaches the devices.
+- **The interface daemons' loopback ports have no authentication** (R2): every addon reaches the devices, and an
+  addon's own interface process and occulited's event port are as open on the loopback. Holding these ports to the
+  clients that declare them is planned.
+- **The recovery system's menu needs no login** (R14): while it runs, whoever reaches it on the network reaches the
+  system's storage. A login there is planned.
+- **A system without an administrator belongs to the first who reaches it** (R15): at the first boot, after a factory
+  reset and after the recovery's *Reset Admin Passwords*. A setup code before the first password is planned.
 - **Classic RPC has no real authentication** when you switch it on (R8).
 - **The CCU's legacy alias in addon URLs** is on for the addons that need it (R9): a short-lived alias of the session,
   under `/addons/` alone, which the API refuses everywhere. The API itself takes no credential from a URL since 1.3.0.
 - **No second factor** of the system's own: passkeys are an alternative login.
 - **No quota** for an addon (R5), and **no AppArmor** profiles.
+- **Not assessed yet**: what the Unix sockets that systemd 262 opens to every local user (varlink, under
+  `/run/systemd`) answer an addon's user. Nothing new listens on the network.
 - **lighttpd does not refuse invalid UTF-8 in a URL**; control characters it does.
 - **Switching an addon off is a setting, not a boundary against root.** Nothing on the system starts it until it is switched on, across reboots and updates, but root can still run its script by hand, outside any unit.
 - **No fuzz tests, no SAST and no automated dependency scan** in CI yet.

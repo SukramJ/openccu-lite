@@ -4,7 +4,7 @@ What openccu-lite and occulited protect, from whom, and where the lines run that
 written to be read before a change at a boundary, and to be checked against what the code does at every minor
 release. The user's summary is [security.md](security.md).
 
-**State:** reviewed against the code of 1.1.0-dev.6 (2026-10-30). It describes the system as it is, not as it should
+**State:** reviewed against the code of 2.1.0-rc.3 (2026-12-04). It describes the system as it is, not as it should
 be: what is missing is named as a check or a residual risk.
 
 - [Scope](#scope)
@@ -21,14 +21,21 @@ be: what is missing is named as a check or a residual risk.
 
 **In scope:** the image (openccu-lite, the fork of OpenCCU) and everything it ships — occulited and its privilege
 helper, lighttpd as the door, the eQ-3 interface processes (`rfd`, `hmipserver`, `multimacd`, `hs485d`, `hmlangw`),
-the addon mechanism, the update and backup paths, and the system's own network services (sshd, chronyd).
+the addon mechanism, the update and backup paths, the recovery system that installs an update, and the system's own
+network services (sshd, chronyd).
 
 **Out of scope, named so that nobody assumes otherwise:**
 
 - **The radio protocols themselves.** BidCos-RF's AES and HmIP's pairing are eQ-3's design; this document takes
   them as they are and protects their keys, not their cryptography.
 - **The physical system.** Whoever holds it can read the SD card, which carries the keys in clear ([Assets](#assets)),
-  and can attach a serial console. Full-disk encryption is not part of the product.
+  and can attach a serial console. Full-disk encryption is not part of the product. For the virtual appliance the
+  hypervisor is the physical system: its host reads the disk, and through the QEMU guest agent the image runs it
+  executes commands in the system as root.
+- **An addon's own code.** The addon mechanism is in scope, and so is what an addon may declare and what the system
+  does with it. What an addon does inside its confinement - its pages, its own settings, what it sends where - is its
+  author's. Where an addon of this project crosses a boundary (a tunnel's web ingress, the root shell, an interface
+  process of its own) the boundary's section says so.
 - **The LAN's own security.** A CCU is a LAN device. This document assumes the LAN can be hostile
   ([Actors](#actors)) but does not try to defend the other devices on it.
 - **The devices' firmware** and what a paired device does once it is paired.
@@ -44,7 +51,7 @@ lost when it leaks or changes.
 | --- | --- |
 | **What** | The BidCos-RF system security key, the HmIP network key, and the HmIP device keys of every device whose sticker was scanned |
 | **Where** | `/etc/config/keys` (rfd, 0600); hmipserver's data directory (0700, files 0600), `crRFD/hmip_user.conf` (the network key in local key mode, 0640) and `crRFD/sgtin.map` (0640) on the userfs, in clear because hmipserver needs them that way; every backup carries them |
-| **Who reads them today** | root and the daemon that owns each file; occulited through the helper's read list (`sgtin.map` for the key sheet, `hmip_user.conf` for local key mode, the LAN gateways' keys in `rfd.conf`/`hs485d.conf`, never answered); of the accounts, an administrator through the key sheet, which asks for the password every time |
+| **Who reads them today** | root and the daemon that owns each file; occulited through the helper's read list (`sgtin.map` for the key sheet, `hmip_user.conf` for local key mode, the LAN gateways' keys in `rfd.conf`/`hs485d.conf`, never answered); of the accounts, an administrator through the key sheet, which asks for the password every time; whoever reads a backup (asset 5) |
 | **Lost when they leak** | Control of the devices, and the ability to impersonate the central to them. A key cannot be revoked: changing the BidCos key re-keys every AES device, and a new HmIP network key means teaching every device in again |
 | **Lost when they change** | The system talks to nothing until every device is re-keyed or re-paired |
 
@@ -53,7 +60,7 @@ lost when it leaks or changes.
 | | |
 | --- | --- |
 | **What** | Switching, dimming, opening, and reading what the sensors report — the reason the system exists. It is reached through the interface processes' XML-RPC, not only through a key |
-| **Where** | The interface processes on the loopback (2001, 2010, 9292), lighttpd's classic RPC ports when they are switched on, lite-rpc and occulited's API |
+| **Where** | The interface processes on the loopback (2001, 2010, 9292), the interface process of an addon that provides one on a loopback port of its own (lite-addon-logic's programs and system variables, lite-addon-alarm's areas; B5g), lighttpd's classic RPC ports when they are switched on, lite-rpc and occulited's API |
 | **Who reaches it today** | Anything on the loopback, which means every addon; a client on the LAN through lite-rpc with a token of an `rpc` tier, through the Control app's public mode when it is on, or through classic RPC, whose ports are closed by default (except after the switch from an OpenCCU whose firewall opened the XMLRPC ports, or after an import of an OpenCCU backup with classic RPC ticked) and carry the CCU's own optional password |
 | **Lost when it leaks** | An attacker opens the door, switches the heating, reads when nobody is home — the privacy and safety of the household |
 
@@ -63,16 +70,16 @@ lost when it leaks or changes.
 | --- | --- |
 | **What** | A small always-on Linux with root, a shell, an outbound path to the internet and a place in the LAN's trusted zone |
 | **Where** | The whole image |
-| **Who has it today** | root, and anything that reaches root: the helper's callers, an addon run as root |
+| **Who has it today** | root, and anything that reaches root: the helper's callers, an addon run as root, root's SSH login (also through the root shell addon while it is switched on, B5f), and on a virtual machine the hypervisor through the guest agent |
 | **Lost when it leaks** | The LAN's other devices, the household's traffic, and a machine somebody else pays for and controls |
 
 ### 4. Credentials and sessions
 
 | | |
 | --- | --- |
-| **What** | The accounts' argon2id password hashes and passkeys' public keys, the session store (hashes), the API tokens (stored as SHA-256), the OIDC client secret, the ACME account key and DNS provider credentials, the backup targets' credentials (SFTP key, CIFS password), root's SSH password and `authorized_keys`, the classic RPC password, the Wi-Fi PSKs, the TLS private key |
-| **Where** | occulited's state directory (`occulite`, files 0600), `/etc/config/shadow` (root, 0640), `/usr/local/etc/ssh/authorized_keys` (root, 0600), `wpa_supplicant.conf` (root, 0600), `server.pem` (root:certs, 0640) — all but the session store and the backup identity are in every backup |
-| **Who reads them today** | occulited for its own store; root for the rest; the helper writes the ones occulited may not read; the `certs` group (every confined addon) reads the TLS key |
+| **What** | The accounts' argon2id password hashes and passkeys' public keys, the session store (hashes), the API tokens (stored as SHA-256), the OIDC client secret, the ACME account key and DNS provider credentials, the backup targets' credentials (SFTP key, CIFS password), root's SSH password and `authorized_keys`, the classic RPC password, the Wi-Fi PSKs, the TLS private key; after a switch from a CCU the kept ReGa database with the old system's WebUI accounts; what the addons keep in their own configuration (a sync addon's cloud logins, a tunnel's keys, a program's secrets) |
+| **Where** | occulited's state directory (`occulite`, files 0600; the session store's live copy under `/run/occulite/state`), `/etc/config/shadow` (root, 0640), `/usr/local/etc/ssh/authorized_keys` (root, 0600), `wpa_supplicant.conf` (root, 0600), `server.pem` (root:certs, 0640), `/etc/config/homematic.regadom` (root's), each addon's config directory (the addon's user, closed to others) — all but the session store and the backup identity are in every backup |
+| **Who reads them today** | occulited for its own store; root for the rest; the helper writes the ones occulited may not read; the `certs` group (every confined addon) reads the TLS key; the ReGa database an administrator and a token with `regadom:read` - a scope of its own that no other includes, Full access aside, and that an addon may declare; an addon's configuration that addon, and a timer of an addon with `runtime.read_addon_data` that names it (B5e) |
 | **Lost when they leak** | The administrator's session, and with it assets 1 to 3. A leaked token is scoped; a leaked password is not |
 
 ### 5. The backups
@@ -80,17 +87,17 @@ lost when it leaks or changes.
 | | |
 | --- | --- |
 | **What** | `.sbk` files: the keys, the credentials, the metadata and the addons' configuration — every asset above in one file; `.sbk.age` when encryption is set up |
-| **Where** | Downloaded by the browser, or written nightly to a target the administrator chooses (a USB stick, an SMB or NFS share, an SFTP server) |
-| **Who reads them today** | Whoever can read that target, and whoever can download one (a session or token with the scope `backup`, a paired program's among them, approved with the administrator's confirmation and limited to its address); an encrypted copy only with the system's identity or the recovery key |
+| **Where** | Downloaded by the browser, or written nightly to a target the administrator chooses (a USB stick or a directory, an SMB or NFS share, an SFTP server, or a place an addon provides - a cloud storage through lite-addon-sync -, which only ever gets encrypted copies; B5i) |
+| **Who reads them today** | Whoever can read that target, and whoever can download one (a session or token with the scope `backup`, a paired program's among them, approved with the administrator's confirmation and limited to its address); on a FAT, exFAT or NTFS stick the `usbstorage` group, which a confined addon joins only by declaring it; whoever reaches the recovery system's menu while it runs, which makes a backup without a login (B8); an encrypted copy only with the system's identity or the recovery key |
 | **Lost when they leak** | Everything above, without touching the system — unless the copy is encrypted |
 
 ### 6. The metadata
 
 | | |
 | --- | --- |
-| **What** | The device and channel names, the rooms and the functions — the household's floor plan in words |
-| **Where** | `meta.json` in the state directory, and the metadata API |
-| **Who reads it today** | Every account, the local token every program on the system can read, any token with `meta:read`, and the public principal while the Control app's public mode is on |
+| **What** | The device and channel names, the rooms and the functions — the household's floor plan in words. The journal belongs here too: who signed in from which address, which device reported what and when |
+| **Where** | `meta.json` in the state directory, and the metadata API; the journal in RAM or on the userfs, and its copies on a USB stick or a network share where the administrator sends them there |
+| **Who reads it today** | Every account, the local token every program on the system can read, any token with `meta:read`, and the public principal while the Control app's public mode is on. The journal: root and the `systemd-journal` group (occulited), an account or token with `logs:read`, and whoever reads the stick or the share its copies lie on (on a FAT, exFAT or NTFS stick the `usbstorage` group) |
 | **Lost when it leaks** | Privacy: what the home looks like, which rooms exist, when a device was last touched |
 
 ### 7. The system's integrity
@@ -98,8 +105,8 @@ lost when it leaks or changes.
 | | |
 | --- | --- |
 | **What** | The image and what runs from it: the firmware update path, the addon packages, the catalogue, the device firmware bundles |
-| **Where** | The release file staged for the recovery system, `/usr/local/addons`, the catalogue's JSON and its pre-resolved copy, `/firmware` |
-| **Who writes it today** | An administrator, through checked SHA-256 sums; an addon within its own tree |
+| **Where** | The release file staged for the recovery system, `/usr/local/addons`, the catalogue's JSON and its pre-resolved copy, `/firmware`, and the device descriptions and pictures an addon adds (`/firmware/rftypes`, B5h) |
+| **Who writes it today** | An administrator, through checked SHA-256 sums; an addon within its own tree; the helper, which places an addon's declared device data after checking it; the recovery system, for whoever reaches its menu (B8) |
 | **Lost when it is subverted** | Everything, permanently: an attacker who installs the next update owns the system after the reboot |
 
 ## Actors
@@ -121,7 +128,8 @@ nothing more of the radio -, the SBOM, the ACME challenge) and the client
 pairing request, which is rate-limited and needs an administrator's approval (for backups, which hold the radio
 keys, also the administrator's password, passkey or fresh login, and the token works only from the address that
 asked). Everything else is dropped by the
-policy.
+policy. While the recovery system runs instead of the system - for the minutes of an update, or because somebody
+started it - its menu answers on the web port without a login (B8).
 
 **In the way:** the firewall's policy; the login, with argon2id, a lockout per user and per address, and a first
 boot that forces an account; the interface processes listening on the loopback only; classic RPC being off until
@@ -146,19 +154,25 @@ or as root is the confinement mode (confined is the default, root the opt-out).
 
 **Wants:** root, the keys, and the metadata — or simply to stay and be useful for its author's purpose.
 
-**Reaches today:** the loopback, which means the interface processes' XML-RPC and therefore the devices; its own
+**Reaches today:** the loopback, which means the interface processes' XML-RPC and therefore the devices - and the
+other addons' loopback ports, an addon's own interface process among them (B5g) -; its own
 tree; the local token, which reads names and rooms; its own token's scopes - with `timers:addon` its own timers, whose
-services the system renders (B5e); the system's TLS key (the `certs` group); and whatever ports the administrator
+services the system renders (B5e), with `power:halt` powering the system off, with `regadom:read` the CCU's kept ReGa
+database -; the system's TLS key (the `certs` group); and whatever ports the administrator
 opened for it. With `runtime.read_addon_data` its timers' runs also read what the addons they name keep
-group-readable (B5e). The root shell addon, once installed and switched on, turns a stolen administrator's browser into
-root at the next sign-in (B5f).
+group-readable (B5e). What it declares beyond that the system does for it, each within its own checks: its commands on
+root's `PATH` (B5d), an interface of its own that lite-rpc offers (B5g), device descriptions for rfd (B5h), a hook in
+every backup and a place the backups go to (B5i). The root shell addon, once installed and switched on, turns a stolen
+administrator's browser into root at the next sign-in (B5f).
 
 **In the way:** the confinement (its own user, its own tree, the generated unit, the validator's limits on what a
 manifest may declare), the helper's allowlist for everything that needs root, the firewall's per-addon rules, and the
 catalogue's *untested* mark as a hint to the administrator before installing.
 
 **Weakest point:** an addon run as root **is** root — nothing in the way at all. Confinement escapes have been real
-bugs here (the boundary sections list them), and an addon reaches the devices over the loopback whatever its user is.
+bugs here (the boundary sections list them), and an addon reaches the devices over the loopback whatever its user is:
+it calls the interface processes, an addon's interface among them, and it can hand occulited events in an interface's
+name (B6).
 
 ### A3 · A malicious or compromised update source
 
@@ -169,8 +183,10 @@ over, or the transport was.
 **Wants:** the system's integrity, which is everything else afterwards.
 
 **Reaches today:** what the administrator installs. A system update is checked against the release's published
-SHA-256, an addon package against one where its release publishes it; the catalogue's entries point at the releases
-the entry names, and the pre-resolved copy of the catalogue only answers what GitHub's API would.
+SHA-256, read in full before the reboot and its image compared with the archive's own checksum again by the recovery
+system (B8); an addon package is checked against a sum where its release publishes one; the catalogue - a file in
+occulited's repository - points at the repositories whose releases an entry offers, and the pre-resolved copy of the
+catalogue only answers what GitHub's API would.
 
 **In the way:** HTTPS to the sources, the checked sums, and the administrator's decision to install.
 
@@ -185,11 +201,14 @@ narrower than Full access.
 **Wants:** more than the level gives: the keys, the addon settings, root.
 
 **Reaches today:** what the level's scopes allow — the metadata, the status, the log, operating and configuring
-devices.
+devices. And every addon's pages: the gate asks for a live session, not for a level, so what an account below
+*administer* may do on an addon's page is that addon's own check (lite-addon-alarm lets *operate* arm and disarm;
+lite-addon-logic, the tunnel addons and the root shell take administrators only).
 
 **In the way:** the scope check on every route, the administrator-only routes (only an administrator creates
 accounts and tokens), and the confirmation the sensitive routes ask for even inside a valid session (the device key
-sheet, an SSH key, root's password, a passkey).
+sheet, an SSH key, arming an addon's key for root, root's password, a passkey, a paired program's access to backups,
+an unencrypted backup while encryption is set up).
 
 **Weakest point:** an account below *administer* is a person the administrator invited; the model assumes they are not
 hostile, but the code must not depend on that. Every route's scope is the line, and a missing scope check is the bug
@@ -215,7 +234,8 @@ credential from a URL since 1.3.0, R9).
 ### A6 · An attacker from the internet
 
 **Starts with:** nothing on the LAN — until somebody forwards a port to the system, publishes it through a reverse
-proxy, or the router has UPnP on.
+proxy, or the router has UPnP on. A tunnel addon (lite-addon-wireguard, lite-addon-tailscale) is the other way in:
+its peers reach the web port from wherever they are, as LAN devices that hold a key (A1, T4).
 
 **Wants:** all of it, from anywhere, at scan speed.
 
@@ -247,7 +267,10 @@ The Status page warns about it while a BidCos device is paired, and the Keys pag
 
 **Starts with:** the system in hand.
 
-**Reaches:** the SD card and the serial console, and with them every key in clear.
+**Reaches:** the SD card and the serial console, and with them every key in clear; the recovery system, which
+starts with the radio module's button or from a virtual machine's boot menu and whose menu needs no login (B8). After the recovery's
+*Reset Admin Passwords* root's password is empty until an administrator sets one: the console lets root in without
+one, sshd refuses an empty password. On a virtual machine the hypervisor's operator is this actor ([Scope](#scope)).
 
 **In the way:** nothing — this is out of scope ([Scope](#scope)) and is stated here so that no other control is
 assumed to survive it.
@@ -275,10 +298,11 @@ keep appearing.
         │  helper   │  B4: what root does on behalf of a request   the radio
         └─────┬─────┘
               │
-            root ─── B5b: an addon's own user, tree and units
+            root ─── B5b: an addon's own user, tree and units; B5d-B5i: what its manifest declares
               │
               └────── B7: the catalogue, the releases, eQ-3's firmware server, ACME, NTP
-                      B8: the staged update the recovery system installs at the next boot
+                      B8: the staged update the recovery system installs at the next boot,
+                          and the recovery system's own menu on the network
 ```
 
 ### B1 · The LAN ↔ lighttpd
@@ -286,11 +310,14 @@ keep appearing.
 **Crosses:** every request from a browser or a client: the shell, the API, lite-rpc, addon pages, classic RPC, the
 ACME challenge, the client pairing request.
 
-**Checked by:** the firewall (policy DROP, one rule per feature that wants a port); TLS where it is switched on, with
+**Checked by:** the firewall (policy DROP, one rule per feature that wants a port); TLS where it is switched on (TLS
+1.2 at least, the hybrid post-quantum key exchange X25519MLKEM768 offered first, then the classic curves), with
 HSTS and the HTTP redirect as options; lighttpd's own parsing and limits (60 s read idle, 360 s write idle, a request
 size limit, small caps in front of the routes that take no upload); the login, the lockout and the session cookie's
 flags; the response headers. With the Control app's public mode on, the login is not asked for on the app's paths:
-the public principal answers there, held to its level, and to nothing else.
+the public principal answers there, held to its level, and to nothing else. sshd, while SSH is switched on, is a door
+of its own beside this one: root's password or a key, the hybrid post-quantum key exchange first, the AEAD ciphers
+before aes-ctr.
 
 **Has gone wrong here:** listeners bound to every interface instead of the loopback; lighttpd's slow-client limits
 left at upstream's 20 minutes with no request size limit; a reverse-proxied body without `Content-Length` buffered
@@ -343,7 +370,12 @@ token against the token mirror (`/run/occulite/gate-tokens`, hashes only: the se
 ranges) — before an addon page is served and **removes a client-sent session or identity header** before it sets its
 own; the global magnet script, which removes those headers and a client-sent `X-Forwarded-*`/`Forwarded` everywhere
 the gate does not run; occulited trusting the forwarded headers only from the loopback. A token's other scopes give
-nothing at the gate, and a token accepted there opens no API route beyond what its scopes say.
+nothing at the gate, and a token accepted there opens no API route beyond what its scopes say. The gate takes a session
+from its cookie and the CCU's legacy alias from `?sid=`, never a session id or a token from the URL (since 2.1.0), and
+it looks for a live session, not at the account's level (A4). An addon confirms what the gate handed it by asking
+`GET /api/auth/v1/state` from the system itself: there occulited answers for a token also outside its address
+ranges - the gate held the caller to them -, says what the credential is and grants nothing; with `?peek=1` the
+question does not count as activity, so an addon that polls cannot keep a session alive.
 
 **Has gone wrong here:** the gate itself; a client-sent `X-Forwarded-For`, whose first element occulited took as the
 client's address — which let a client dodge the lockout by address and a token's address range, and decided the
@@ -358,29 +390,35 @@ program list, a file write under an allowed prefix, a read of an exact path, or 
 **Checked by:** the socket's group; `priv.Policy` (`internal/priv/proto.go`), which is an allowlist of programs with
 their argument shapes, write prefixes, exact read paths and exact paths per named operation; and each named
 operation's own check **at the boundary**, not only in the caller (the key is parsed again, the certificate is parsed
-again, the pid must be an `sshd-session`). A request that carries a field its operation does not use is refused and
-logged.
+again, the pid must be an `sshd-session`). A typed operation that takes a switch, a number or nothing at all refuses a
+request that carries any other field, and logs it; the operations that act for one addon take its id (or its exact
+path) and read nothing else of the request.
 
 **The helper's operations, for reference:**
 
 | operation | what it admits |
 | --- | --- |
-| `run` | the programs on the list (`systemctl`, `systemd-run`, `kill`, `ip`, `udhcpc`, `crypttool`, `install_addon`, `restoreBackup.sh`, `createBackup.sh`, the init and addon rc.d scripts, …), each with the argument shapes occulited builds: a verb table for `systemctl` (never `link`, `edit`, `set-environment`; `enable`/`disable`/`mask` only `--runtime`), two transient units for `systemd-run`, a pid the helper inspects for `kill`, one action word for the scripts, an archive under the backup or staging directory for `restoreBackup.sh`; a confined addon's `info`, `init` and `uninstall` run as the addon's user. With `--root` other than `/` nothing runs |
-| `write`, `rename`, `chmod`, `chown`, `remove` | paths under the write prefixes (`/etc/config/`, `/usr/local/etc/config/`, `/usr/local/tmp/`, `/run/occulite/`, the update markers, …); renames only out of the daemon's staging directory, so big files never travel through the socket. **Outside every generic operation:** the files of the named operations; what root runs or obeys — an addon's rc.d entry, the addon web trees and what their links lead to, the policy drop-ins `addon-policy/<id>.conf`, `.needs`, `.start`; the addons' own directories (`/usr/local/addons/` is no prefix); a root addon's config directory under `addons/<id>` |
-| `read` | exact files (`ReadPaths`): the regadom, `netconfig`, `rfd.conf`/`hs485d.conf` (the gateway keys never reach an answer), `crRFD/hmip_user.conf`, `crRFD/sgtin.map` (a key only through the confirmed key sheet), `classic-rpc.htpasswd`, `wpa_supplicant.conf`; hmipserver's `*.ap`, `*.apkx`, `*.bbkx`, `*.dev` for local key mode's snapshot. `/etc/config/shadow` is not on it |
+| `run` | the programs on the list (`systemctl`, `systemd-run`, `kill`, `ip`, `udhcpc`, `crypttool`, `install_addon`, `restoreBackup.sh`, `createBackup.sh`, `journalctl`, the init and addon rc.d scripts, …), each with the argument shapes occulited builds: a verb table for `systemctl` (never `link`, `edit`, `set-environment`; `enable`/`disable`/`mask` only `--runtime`), two transient units for `systemd-run`, a pid the helper inspects for `kill`, one action word for the scripts, an archive under the backup or staging directory for `restoreBackup.sh`; a confined addon's `info`, `init` and `uninstall` run as the addon's user. **No shell is on the list** (since 1.3.0): the last command lines it took became typed operations (`led`, `ipv6-conf`). `createBackup.sh` and `restoreBackup.sh` run in a transient unit of the helper's own at the lowest priority. With `--root` other than `/` nothing runs |
+| `write`, `rename`, `chmod`, `chown`, `remove` | paths under the write prefixes (`/etc/config/`, `/usr/local/etc/config/`, `/usr/local/tmp/`, `/run/occulite/`, the update markers, …); renames only out of the daemon's staging directory, so big files never travel through the socket. **Outside every generic operation:** the files of the named operations; what root runs or obeys — an addon's rc.d entry, the addon web trees and what their links lead to, the policy drop-ins `addon-policy/<id>.conf`, `.needs`, `.start`; the addons' own directories (`/usr/local/addons/` is no prefix); a root addon's config directory under `addons/<id>`. **Inside the prefixes** and therefore the daemon's to write: the configuration other root services read as data - the interface processes' and the network's files, the firewall's ports, the `.link` files udev applies to the wired interfaces (a speed limit; a link setting, no command), the update and reset markers - but not the marker of the recovery's *Reset Admin Passwords*, which no prefix admits |
+| `read` | exact files (`ReadPaths`): the regadom (answered whole only to `regadom:read`), `netconfig`, `rfd.conf`/`hs485d.conf` (the gateway keys never reach an answer), `crRFD/hmip_user.conf`, `crRFD/sgtin.map` (a key only through the confirmed key sheet), `classic-rpc.htpasswd`, `wpa_supplicant.conf`, hmipserver's heating group store `groups.gson` (counted for a backup import); hmipserver's `*.ap`, `*.apkx`, `*.bbkx`, `*.dev` for local key mode's snapshot. `/etc/config/shadow` is not on it |
 | `rootpassword` | one crypt hash into the password field of the `root:` line of `shadow` (no `:`, no newline); the file never crosses the boundary |
 | `writecert`, `readcert`, `removecert` | `server.pem` and its two markers: a certificate chain plus the one key of its leaf, or refused; the read answers the certificate blocks and the marker, never the key |
-| `addonuser` | appends `addon-<id>` to `/etc/passwd` and `/etc/group` in place (uid from 30000, home derived from the name, shell `/bin/false`, no `shadow` line) |
+| `addonuser`, `addonuser-remove`, `addonruntime-remove` | appends `addon-<id>` to `/etc/passwd` and `/etc/group` in place (uid from 30000, home derived from the name, shell `/bin/false`, no `shadow` line); at an uninstall takes out the two lines of exactly that name and number, and the runtime directories the system made for that id (its ingress and backup target sockets' directories; a link in their place is removed, not followed) |
 | `addon-policy-file`, `addon-enable`, `addon-remove`, `addon-home-remove`, `addon-home-remove-all`, `addon-fragment` | renders the unit drop-in and `.needs`/`.start` itself from a checked decision (the addon's own uid from 30000, no root-equivalent group or capability for a confined addon, no value that adds a line); enables, disables and removes an addon's rc.d entry and web link; removes an emptied addon directory; removes an addon's directory with everything in it for the uninstall of a disabled addon whose own script failed or cannot run: exactly `/usr/local/addons/<id>` (never a config directory, never the NEO Server's), only once the rc.d entry of that name and its script are gone, the entry itself and no link followed — it lets through a directory no rc.d entry is named after, a deletion only, as an uninstall script's own `rm -rf`; installs the validated copy of an addon's lighttpd fragment |
 | `addon-import` | the addons of an uploaded OpenCCU or CCU3 backup: the backup as an open descriptor (never a path the daemon names) and 1 to 64 addon ids. Per id exactly four shapes come out: the addon's directory, its rc.d entry (a file, or a link into that directory; written without its executable bits), its web entry and its config directory, each written through `os.Root`, so a link in the archive leads no later member out; regular files, directories and links only, setuid, setgid and sticky bits dropped. An id of which anything is here already is refused whole, and so are the NEO Server's names and the web trees' directory. What it lets through: code from an uploaded archive that root runs once the daemon enables the addon — the power `install_addon` and `restoreBackup.sh` already give the daemon; unlike them it cannot overwrite a file |
-| `owntree` | gives one addon's standard and data directories to the uid the passwd file has for `addon-<id>`, only when the drop-in the helper rendered confines the addon to that uid; the walk (`internal/ownwalk`) works by descriptors, follows no link, crosses no mount, never gives away a device node |
+| `owntree`, `addon-parent-tighten` | gives one addon's standard and data directories to the uid the passwd file has for `addon-<id>`, only when the drop-in the helper rendered confines the addon to that uid; the walk (`internal/ownwalk`) works by descriptors, follows no link, crosses no mount, never gives away a device node, and leaves the addon's `runtime.bin` directory out (the helper reads it from the stored manifest, B5d). The walk refuses a directory below a parent somebody other than root can change, so the second operation takes the group and world write bits off the six root-owned directories above the addons' own: exactly those, never through a link, only bits taken away |
+| `addon-profile` | the snippet that puts an addon's `runtime.bin` on interactive shells' `PATH` (B5d): one file `profile.d/addon-<id>.sh`, its text rendered by the helper, written only for a directory inside the addon's own that it gave to root and found clean |
+| `addon-devicedata` | places or removes the device data an addon's manifest declares (B5h): the addon's id and a directory under the daemon's staging directory, nothing an addon can write. The helper reads the files without following a link, checks them and writes root-owned copies of the bytes it checked into `/firmware/rftypes` and the device picture directories; what it placed is recorded, and a removal takes exactly the recorded names, never a file of the image |
+| `addon-backup-hook` | runs the program an addon's manifest names as its backup hook, or empties its staging directory (B5i): the request is the addon's id and the step; program, directory, user, groups and writable paths come from the stored manifest and policy, and the hook runs as the addon's user in a transient unit with its unit's confinement and a time limit |
+| `backup-estimate`, `backuptag` | walks `/usr/local` as the backup's tar will and answers the sizes and the names of the largest directories, never content; writes an empty `.nobackup` into a directory target's folder, so a backup does not take in the earlier ones |
 | `ingressdir` | `/run/lighttpd-addons/<id>/`, `www-data:addon-<id> 0750` |
-| `authkeys-read`, `authkeys-write`, `ssh-end`, `ssh-keyonly` | root's `authorized_keys` (public keys only; occulited's section replaced, each key checked again: a modern type, no options, one line); SIGTERM to one `sshd-session` of a connection; the two lines that refuse password logins |
+| `authkeys-read`, `authkeys-write`, `ssh-end`, `ssh-keyonly` | root's `authorized_keys` (public keys only; occulited's section replaced, each key checked again: a modern type, no options, one line - the one line with options is an addon's key, B5f, taken only in the system's exact shape: `restrict,pty`, from the loopback, an expiry time, an Ed25519 key, the comment that names the addon); SIGTERM to one `sshd-session` of a connection; the two lines that refuse password logins |
 | `openfd` | opens the file an addon's CGI names in `X-Sendfile` under `/usr/local/tmp/` with `O_NOFOLLOW`, checks it through `/proc/self/fd`, passes a regular file back as a descriptor (`SCM_RIGHTS`) |
-| `smartctl` | exactly `smartctl -j -H -A -i <device>` for a whole SATA/USB/NVMe disk, 60 s |
+| `smartctl`, `throttled`, `voltage-log` | exactly `smartctl -j -H -A -i <device>` for a whole SATA/USB/NVMe disk, 60 s; exactly `vcgencmd get_throttled` and `vcgencmd measure_clock arm` (the Raspberry Pi firmware's throttling state); exactly `dmesg -r`, answered as the undervoltage driver's lines alone - none of the three programs is on the program list, where it would take any argument |
+| `userfs-mount`, `ipv6-conf` | remounts the userfs with `lazytime` on or off and one of four commit intervals - the mount point, the option names and the mount program are the helper's, so nothing else is remounted and no other option set; writes one of three IPv6 settings (`disable_ipv6`, `accept_ra`, `autoconf`) of a named interface, never `all`, `default` or `lo`, the value 0 to 2 |
 | `io-accounting` | a boolean and nothing else: on writes `/run/systemd/system.conf.d/50-occulite-io-accounting.conf` with the helper's own fixed text (`[Manager]` `DefaultIOAccounting=yes`; a link at the path is replaced by a rename, not followed), off removes it; the daemon reloads systemd. It lets the daemon turn the kernel's io accounting on for every unit, nothing else in the manager's configuration |
 | `listlogs` | the paths, sizes and times of log files in a directory under `/usr/local/addons/` or `/var/log/`, never their content |
-| further named operations | each on its own fixed paths or devices: the firewall's load, confirm and revert (`firewall-load`, `firewall-confirm`, `firewall-revert`), a network share's mount (`netmount`, `netunmount`), a USB stick's format and eject, the radio module's flash (`flashcopro`), the bootloader's staging, the status LED, the CCU's leftovers' removal |
+| further named operations | each on its own fixed paths or devices: the firewall's load, confirm and revert (`firewall-load`, `firewall-confirm`, `firewall-revert`), its chains, counters and the listening sockets' owners; a network share's mount (`netmount`, `netunmount`) and reading the backups on it as the identity that wrote them (`sharelist`, `shareopen`); a USB stick's format and eject, and the data store's snapshot onto a stick from a descriptor the daemon hands over; the radio module's flash (`flashcopro`); the bootloader's staging; the status LED and the onboard LEDs' triggers; the HDMI output; the radio module's button; one process's executable link; ending one connection that holds an interface process; the names in hmipserver's data directory; the helper's own log level; the CCU's leftovers' removal |
 
 **Has gone wrong here**, each fixed:
 
@@ -410,7 +448,10 @@ would not send that" is a bug waiting to be found.
 `authorized_keys` is written as a whole section rather than by a general file write; an addon's systemd drop-in is
 rendered by the helper from the decision the daemon sends, never written as the daemon's text; an addon's emptied
 directory is removed by an operation that removes nothing with content in it, and a disabled one's whole directory by
-one that acts only once its rc.d entry is gone; an imported addon is extracted by one that never overwrites. Every
+one that acts only once its rc.d entry is gone; an imported addon is extracted by one that never overwrites; an addon's
+device descriptions reach the directory rfd reads as copies of the bytes the helper checked, under names nothing else
+holds; an addon's backup hook is whatever the stored manifest names, run as the addon's user, never a command of the
+request; the kernel's log, the firmware's throttling state and a disk's SMART data are each one fixed command line. Every
 path is resolved by the helper itself; a symlink is followed only when it is the image's (root's, in a directory only
 root writes, not on removable media), the resolved path is checked against the same lists, and the helper then acts
 through directory descriptors with `O_NOFOLLOW` at every component, so a link swapped in after the check is an error,
@@ -430,7 +471,8 @@ runs as `www-data`; the fragment is a root-owned copy occulited validated agains
 socket, a proxy target on this system only — the copy, never a link into the addon's directory); the files are served
 by occulited as `occulite` through `os.Root`, which follows no link out of the addon's tree; a `.cgi` runs through
 occulited, as the addon's own user where it has one. The gate (B2) requires a live session or an `addon:<id>` token
-first.
+first - of any account: what a level may do on the page is the addon's own check (A4). An addon page that sets a
+security header of its own keeps its value, once; the system's is the default.
 
 **Has gone wrong here:** lighttpd ran as root, read a confined addon's fragment through a link, and served its www with
 root's rights.
@@ -443,12 +485,20 @@ peers' addresses (R10). Every other confined addon reaches lighttpd only as the 
 
 **B5b, an addon's system side:** its own user and group, its own tree under `/usr/local/addons/<id>` (0751
 directories, 0640 files, the www tree readable), the unit the generator writes from the rc.d script, the stored policy
-and the manifest's `runtime` block, the ports it declares, its own token, and the local token.
+and the manifest's `runtime` block, the ports it declares, its own token, and the local token. The manifest the system
+goes by is its own stored copy, taken from the package before any of its code runs; the copy in the addon's tree, which
+a confined addon owns, is not read again. A package for a newer openccu-lite than the system
+(`requires.lite`) is refused before anything is unpacked, one for another architecture before its code runs. An addon whose daemon pings systemd's watchdog
+(`runtime.watchdog_seconds`) is restarted when it stops: the unit then takes notifications from the processes of the
+addon's own unit and nobody else's. The `usbstorage` group reads and writes every FAT, exFAT or NTFS stick, and with
+it the backups and the journal's copies that lie there.
 
 **Checked by:** the confinement; the manifest validator (no root-equivalent capability or group for a confined addon,
 `CAP_NET_ADMIN` included; the `usbstorage` group only when declared); root addons without `CAP_SYS_ADMIN` unless they
-declare it; the helper for anything privileged; the firewall for its ports; the catalogue's marks (*untested*,
-*undeclared*) as information for the administrator.
+declare it; the helper for anything privileged; the firewall for its ports; an addon's own token, which never carries
+`*`, `auth:admin`, `power`, `backup` or `radio:keys` (of `power` only `power:halt`, powering off); the catalogue's marks
+(*untested*, *undeclared*, *root access*, a pre-release) and the manifest's own account of what the addon reads, opens
+and contacts, shown before the install, as information for the administrator.
 
 **B5d, an addon's commands on root's `PATH`** (`runtime.bin`): what the login shell finds on
 `PATH` runs as root, and a confined addon's user owns its tree. The declared directory is therefore root's (given to
@@ -485,25 +535,74 @@ and the shell's pages cannot be framed), but **it can imitate the sign-in sheet*
 the addon's service rides on the sessions open at that moment and sees the passwords typed afterwards: root from the
 user's next sign-in on, not before (R13).
 
+The system also knows **an addon's key for root** (`POST /ssh/keys` with `for_addon`), made for such a terminal:
+one line in root's `authorized_keys` that only the system writes - `restrict,pty`, from the loopback alone, an
+Ed25519 key, the comment naming the addon, and an expiry time 30 to 120 seconds ahead. The key is useless at rest;
+each *arming* moves the expiry, and only an administrator's own session arms it, with the password or a
+fresh login at the provider every time - a token is refused, since a token is not asked to confirm. The Status page
+warns while such a line exists, armed or not, and the addon's uninstall removes it. lite-addon-shell does not use it:
+its sessions sign in with root's password as described. An addon that did would hold root for the moments an
+administrator armed it, and a flaw in its service would be root in those moments.
+
+**B5g, an addon as an interface process** (`runtime.rpc_interface`; lite-addon-logic's `Logic`, lite-addon-alarm's
+`Alarm`): the addon speaks the interface processes' XML-RPC on a loopback port of its own (1024 and up), and the
+system lists it beside rfd and hmipserver while the addon is installed and switched on. lite-rpc then offers it to the
+LAN under the same tokens and tiers - `setValue` on a program's or a variable's datapoint needs `rpc:operate` like a
+switch -, occulited subscribes to its events, and the Control app shows its objects. The name may not be one of the
+system's own interfaces. With the scope `meta:interface` the addon's token names the devices of its own interface and
+no other (instead of `meta:write`, with which it could rename every device). **On the loopback the port is as open as
+rfd's** (B6): every program on the system, every other addon included, calls it without a credential - it sets
+lite-addon-logic's variables and runs its programs, whose actions include commands run as that addon's user, and it
+arms or disarms an area of lite-addon-alarm where that area allows the interface to (off by default). What a device of
+such an interface reports is the addon's word, and the system shows it as that interface's.
+
+**B5h, an addon's device data** (the manifest's `devices`; lite-addon-homebrew): device descriptions for rfd, device
+pictures and device database entries for devices the image does not know. rfd parses every file in
+`/firmware/rftypes` at its start, so no addon writes there: the install takes the declared files out of the package
+before any of its code runs, and the helper (`addon-devicedata`, B3) checks them - plain names, sizes, well-formed XML
+with a device root, PNG pictures, the entries' shape, no type or model id that a description already there claims, no
+name that is there and not this addon's - and writes root-owned copies. A refused set changes nothing; an uninstall
+removes exactly what was placed. What remains is the content: a description decides how rfd talks to a device of that
+type and what the device pages show for it, and the device database entries are read as data, never evaluated.
+
+**B5i, an addon in the system backup** (the manifest's `backup`): three things, each the system's doing.
+*The hook*: before every backup the helper runs the program the manifest names, as the addon's user with its unit's
+confinement and a time limit, so that it writes a consistent copy of its data into a directory of its own tree; a hook
+that fails or runs too long does not stop the backup. *The restore program* runs before every start of the addon's
+unit, as its user. *Backup targets an addon provides* (lite-addon-sync's cloud storage): the system calls the addon on
+a Unix socket in `/run/occulite/backup-targets/<id>/` (`occulite:addon-<id>` 0770, made before every start of the
+unit), and such a target **only ever gets encrypted backups** - it cannot be saved without a recovery key, and the
+system sends bytes, never a path or a key. The addon and its storage see ciphertext, its name, size and time.
+
 **Has gone wrong here:** X-Sendfile served outside the boundary; an addon's own unit file gave it root (a unit in the
 addon's tree was linked by the generator; a `+` command ran as root — the generator now reads nothing from the tree);
 every addon's tree was world-readable; the confined addon's rc.d script ran as root (B3); a manifest could declare
-root-equivalent capabilities and groups.
+root-equivalent capabilities and groups; the first design of `runtime.bin` put a directory the addon's user owned on
+root's `PATH` (found before it shipped); a `/usr/local` left world-writable by the system an installation was switched
+from made the ownership walk refuse every addon's tree, and they all ran as root.
 
 **The residual line:** an addon reaches the interface processes over the loopback whatever its user is — B6 does not
-distinguish callers. An addon run as root is root by definition.
+distinguish callers, and an addon's own interface (B5g) is one more of them. An addon run as root is root by
+definition.
 
 ### B6 · occulited (and the addons) ↔ the eQ-3 interface processes
 
 **Crosses (B6):** XML-RPC and BIN-RPC on the loopback — `init`, `listDevices`, `putParamset`, `setValue`, the
-subscriptions, and the events the processes send back to whoever registered.
+subscriptions, and the events the processes send back to whoever registered. occulited takes its events on a callback
+listener of its own on the loopback (8184, one path per interface). An addon that provides an interface (B5g) stands
+on the same side as eQ-3's processes here, on its own port and under its own user.
 
 **Crosses (B6b):** the key files and the configuration occulited writes for them, and the coprocessor's firmware
 during a flash.
 
-**Checked by:** the loopback, and nothing else. There is no authentication on these ports. The processes are eQ-3's
+**Checked by:** the loopback, and nothing else. There is no authentication on these ports, and none on occulited's
+callback listener: it takes an event for an interface from whoever calls that interface's path, so a program on the
+system can report a value in an interface's name - to the Control app, the state store and lite-rpc's event stream. The processes are eQ-3's
 binaries; each runs as its own user (`rfd`, `hmipserver`, `multimacd`, `hs485d`, `hmlangw`) with an empty capability
 set, `NoNewPrivileges`, `ProtectSystem=strict` with its own files writable, and restricted address families.
+
+**Planned:** the interface ports held to the clients that declare them, by the firewall's owner match on the
+loopback. Until then:
 
 **The rule:** anything on the loopback is as good as the interface processes' owner. That is why an addon's
 confinement does not stop it from switching a device, and why classic RPC is a switch and not a default. lite-rpc,
@@ -513,10 +612,15 @@ which carries the API's tokens and scopes, is the authenticated way to these pro
 
 **Crosses:** the addon catalogue and its pre-resolved copy, the addon releases it points at, the openccu-lite release
 feed, eQ-3's device firmware server and HmIP key server, the ACME directory of the chosen CA and the DNS provider's
-API, the OIDC provider, NTP, and the remote syslog host where one is set.
+API, the OIDC provider, NTP, and the remote syslog host where one is set. The catalogue is a file in occulited's
+repository, and each entry names the repository whose releases it offers. What an addon calls itself - a cloud
+storage, a tunnel's coordination server, a notification service - is the addon's, named in its manifest's own account
+and not listed here.
 
 **Checked by:** HTTPS with the system's trust stores and TLS 1.2 at least; the published SHA-256 of a release, and of
-an addon package where one is published; the ACME account key and the challenge; the administrator's decision to
+an addon package where one is published; the update channel (stable, beta or dev) the administrator chose, which
+decides which releases are offered at all; the ACME account key and the challenge (the key of a certificate the system orders is
+P-384 by default); the administrator's decision to
 install anything at all. Nothing here is signed by a key this system holds.
 
 **Watch:** these are the only outbound paths, and each one is a place where a hostile answer becomes local data
@@ -526,10 +630,37 @@ a fuzz test should see first.
 ### B8 · The running system ↔ the recovery system
 
 **Crosses:** a staged release file and the marker that arms the install; the recovery system writes the boot and
-root partitions at the next boot and keeps `/usr/local`.
+root partitions at the next boot and keeps `/usr/local`. In the other direction the recovery leaves its install log,
+and the marker of its *Reset Admin Passwords*, for the system that starts next.
 
-**Checked by:** the file's kind (from its content) and checksum when it is staged, the space it needs at staging and
-at install, the administrator's confirmation, and the recovery system's own checks of kind, board and space.
+**Checked by:** the file's kind (from its content) and its published checksum when it is staged; then the staged file
+read in full before the reboot, as the recovery will read it - every member to its end, every checksum in the archive
+against the member it names, the image's platform against this hardware, its boot partition against the one that is
+there - and again before the marker is set when the file is no longer the one that was checked; the space it needs at
+staging and at install; the administrator's confirmation; and the recovery system's own checks of kind, board and
+space. A release archive is installed from the archive: the recovery streams the image through its checksum once
+before a partition is touched and compares the stream again while it writes the root partition. A write that did not
+finish is tried once more, and after that the recovery waits rather than start a half-written system. Three minutes
+after the first start the system says whether the update succeeded or what differs.
+
+**The recovery system's own surface.** While it runs, the recovery is the system on the network: a small Linux in
+RAM with the storage mounted and a menu on port 80 (plain HTTP), and on 443 with the system's certificate when that
+is usable. **The menu needs no login.** Whoever reaches it can download a backup (unencrypted, with the radio keys),
+restore one, install an image for this board, reset the network settings, erase the system, or put the administrators back to the
+first run. In the way: the system's firewall does not run there, so it is the network itself; an action is a POST
+whose `Origin` or `Referer` names the host it was sent to, so another site cannot trigger one through an
+administrator's browser; one action runs at a time, and an install that is under way holds that lock. The recovery
+runs for the minutes of an update, when somebody presses the radio module's button or picks it in a virtual machine's
+boot menu, when an administrator or the button's long press asks for it, and when no system can be started. sshd runs
+there only when a password file was put on the boot partition. The recovery reads no session cookie and makes no
+certificate (R14).
+
+**Reset Admin Passwords** leaves a marker on the userfs; at the next start occulited's unit consumes it as root before
+the daemon runs: every administrator back to the first run (no password, no passkey, the sessions ended), the tokens
+with Full access or `auth:admin` revoked, root's password emptied. The marker is used once and only when it is a
+plain, empty file; no operation of the helper can write it, and the directory it lies in is root's. Until somebody
+sets the new password, the system is as open as at its first boot: the first to reach the web port becomes the
+administrator (R15). The Status page says for a week that the access was reset this way.
 
 **Watch:** this is the one path where a file written today becomes the whole system tomorrow. Whoever can stage a
 file and arm the marker owns the system after the reboot, without ever being root while the system runs.
@@ -544,10 +675,10 @@ to confirm. The [audit log](#audit-log) says which rows were checked and what ca
 
 | | Here that would be | In the way today | To check |
 | --- | --- | --- | --- |
-| **S**poofing | Answering as the system (ARP or DNS in the LAN), or using a stolen cookie (A5) | TLS with a real certificate where ACME runs; the cookie's flags; the lockout | Whether a self-signed system — the default — gives the browser anything to pin at all; what HSTS does after a way back to OpenCCU |
+| **S**poofing | Answering as the system (ARP or DNS in the LAN), or using a stolen cookie (A5) | TLS with a real certificate where ACME runs; the cookie's flags; the lockout; a paired program's code is bound to the certificate it saw | Whether a self-signed system — the default — gives the browser anything to pin at all; what HSTS does after a way back to OpenCCU |
 | **T**ampering | Changing a request in flight on the plain port; CSRF from another site | HTTPS and the redirect as options; `SameSite=Lax`; the `Origin`/`Sec-Fetch-Site` check and the `X-Occulite-Request` header on every state-changing call with the cookie alone | Whether any GET changes state |
 | **R**epudiation | "It was not me who switched the heating" | The journal: logins, refusals and lockouts at Info/Warn with name, method and address; every system change with `user` and `remote` | That a new state-changing route logs its caller |
-| **I**nformation disclosure | Reading the API without a login; an error page that says too much | The scope check per route; the login; `no-referrer`; the open routes are one list (`open()` in `internal/httpapi/auth.go`) | That list, whenever a route is added to it |
+| **I**nformation disclosure | Reading the API without a login; an error page that says too much; a credential in a URL that ends up in a history or a log | The scope check per route; the login; `no-referrer`; the open routes are one list (`open()` in `internal/httpapi/auth.go`); no route and no gate reads a session id or a token from the query string | That list, whenever a route is added to it |
 | **D**enial of service | Filling the login, the upload or the log stream | The lockout per user and per address; lighttpd's limits; a size limit on every body; the pairing request's rate limit | The follow stream's per-session cost |
 | **E**levation | Reaching an administrator's route below *administer*, or with no session at all | The scope check, deny by default; the confirmations | Every route's scope, mechanically (`TestRouteTable` walks the mux) |
 
@@ -560,16 +691,16 @@ to confirm. The [audit log](#audit-log) says which rows were checked and what ca
 | **R**epudiation | — | The request log names lighttpd's address for the client | — |
 | **I**nformation disclosure | An answer meant for one session served to another | No cache module; `Cache-Control: private, no-cache` where an answer sets none of its own; only content-hashed assets are `immutable` | Any route that answers the same bytes to everyone |
 | **D**enial of service | A slow client holding a proxy connection | lighttpd's limits; occulited's read-header timeout (10 s) and idle timeout (120 s) | The long-lived answers (the change stream, the log follow): how many a session may hold |
-| **E**levation | Reaching the API without passing the gate | The API's own session check — the gate is for the addon pages, not a substitute | That no route trusts the gate alone |
+| **E**levation | Reaching the API without passing the gate; an account below *administer* doing an administrator's work on an addon's page | The API's own session check — the gate is for the addon pages, not a substitute; the addon asks occulited who the session is and decides by its level | That no route trusts the gate alone. That an addon of this project which changes the system asks for the level (A4) |
 
 ### B3 · occulited ↔ the privilege helper
 
 | | Here that would be | In the way today | To check |
 | --- | --- | --- | --- |
 | **S**poofing | Another process on the system calling the helper | The socket is root:occulite 0660 — the group is the line; a manifest cannot put an addon into it | Which users are in `occulite` |
-| **T**ampering | A request that carries more than its operation should | Every operation refuses the fields it does not use; one argument shape per program | A new operation's field list |
+| **T**ampering | A request that carries more than its operation should | The typed operations refuse a field they do not use; the operations for one addon read its id or exact path and nothing else of the request; one argument shape per program; no shell on the program list | A new operation's field list: that it refuses what it does not use, not only ignores it |
 | **R**epudiation | — | The helper logs what it refuses, once per request, and the daemon logs what it asked for | — |
-| **I**nformation disclosure | Reading a file through the helper that the daemon may not read | `ReadPaths` is a list of exact files; `/etc/config/shadow` is deliberately not on it; the answers carry only what the page shows | Each new read path, against what the page actually needs |
+| **I**nformation disclosure | Reading a file through the helper that the daemon may not read | `ReadPaths` is a list of exact files; `/etc/config/shadow` is deliberately not on it; the answers carry only what the page shows (of the kernel's log the undervoltage lines, of a backup's tree sizes and directory names) | Each new read path, against what the page actually needs |
 | **D**enial of service | A request that never ends, or a flood | Each connection in its own goroutine with the caller's deadline; per-operation timeouts | — |
 | **E**levation | A path or a program that is wider than intended | The policy's exact paths and prefixes; the argument shapes; the checks at the boundary | Every prefix, read as an attacker would: what is under it that an addon can write, or root later runs? Every new command line needs its shape, or the helper refuses it |
 
@@ -588,18 +719,18 @@ to confirm. The [audit log](#audit-log) says which rows were checked and what ca
 
 | | Here that would be | In the way today | To check |
 | --- | --- | --- | --- |
-| **S**poofing | An addon page passing itself off as the shell (a login form in a frame), or as the root shell addon's sign-in sheet to learn root's password (B5f); an addon using another addon's token; an addon claiming a client address through its web ingress | `X-Frame-Options: SAMEORIGIN` keeps a foreign site out, but an addon **is** same-origin; each addon has its own user and its own token (0600); an ingress socket's directory opens to that addon's group alone, the claimed address is held to the manifest's ranges | The known residual risk: a same-origin addon frame can read the parent page (R1). That the socket's directory keeps its group and mode after every lighttpd and addon start |
-| **T**ampering | An addon writing into another addon's tree, into occulited's state, or into a unit file that gives it root | The confined user owns only its own tree; units come from the generator and the helper, never from the addon; the shared directories are `root:root` | Every path an addon can write that another component later reads or executes |
+| **S**poofing | An addon page passing itself off as the shell (a login form in a frame), or as the root shell addon's sign-in sheet to learn root's password (B5f); an addon using another addon's token; an addon claiming a client address through its web ingress; an addon's interface passing itself off as one of the system's (B5g), or another program calling it as if it were lite-rpc | `X-Frame-Options: SAMEORIGIN` keeps a foreign site out, but an addon **is** same-origin; each addon has its own user and its own token (0600); an ingress socket's directory opens to that addon's group alone, the claimed address is held to the manifest's ranges; an interface's name may not be one of the system's own; nothing tells callers apart on an addon's loopback port (R2) | The known residual risk: a same-origin addon frame can read the parent page (R1). That the socket's directory keeps its group and mode after every lighttpd and addon start |
+| **T**ampering | An addon writing into another addon's tree, into occulited's state, or into a unit file that gives it root; a device description that takes over a device type of the image or of another addon (B5h) | The confined user owns only its own tree; units come from the generator and the helper, never from the addon; the shared directories are `root:root`; the manifest the system goes by is its stored copy; device data is placed by the helper, which refuses a type or model id and a file name that is already there | Every path an addon can write that another component later reads or executes |
 | **R**epudiation | An addon acting through the local token, indistinguishable from the system | The addon's own token carries its name; occulited logs the token's name | Whether an addon's calls are traceable to the addon in the log |
-| **I**nformation disclosure | Reading the keys, the metadata or another addon's configuration from the file system or over the loopback; a timer of an addon with `runtime.read_addon_data` reading the addons it names (B5e) | The trees are closed to other users; the local token reads names and rooms only; the keys are root's and the daemons'; a foreign group only through the declaration, for confined addons, never a system group, and the Addons page says so | A walk of `/usr/local` and `/etc/config` as an addon user after a change to the confinement |
-| **D**enial of service | An addon filling the disk, the journal or the CPU | The storage hint and the journal's limits; nothing enforces a quota (R5) | Whether an addon can fill the userfs and stop the system from writing its own state |
-| **E**levation | An escape from the confinement to root; a command of the addon's user on root's `PATH` (`runtime.bin`); a timer's unit that runs something other than the addon's own program (B5e); the root shell addon's service taken over (B5f) | The generated unit, the validator, the helper's allowlist, the addon user; `runtime.bin` root-owned, appended, interactive shells only, checked at login (B5d); a timer's service rendered by the system, its timer text a closed list without `Unit=`; the shell addon holds no root itself, sshd checks root's password | What an addon run as root means: it is root, by definition, and the Addons page is the only warning. That the hand-back never reaches `runtime.bin` (R12) |
+| **I**nformation disclosure | Reading the keys, the metadata or another addon's configuration from the file system or over the loopback; a timer of an addon with `runtime.read_addon_data` reading the addons it names (B5e); an addon that provides a backup target reading the backups it is handed (B5i); an addon with `usbstorage` reading a stick's backups and journal copies | The trees are closed to other users; the local token reads names and rooms only; the keys are root's and the daemons'; a foreign group only through the declaration, for confined addons, never a system group, and the Addons page says so; an addon's target gets encrypted backups only; `usbstorage` only when declared | A walk of `/usr/local` and `/etc/config` as an addon user after a change to the confinement. What the Unix sockets under `/run` that any user may connect to answer an addon's user - systemd 262 added varlink sockets of its own there, six of them open to every user |
+| **D**enial of service | An addon filling the disk, the journal or the CPU; a backup hook that never ends; an addon with `power:halt` powering the system off | The storage hint and the journal's limits; a timer's and a hook's time limit, a timer's memory limit; nothing enforces a quota on an addon's own unit (R5) | Whether an addon can fill the userfs and stop the system from writing its own state |
+| **E**levation | An escape from the confinement to root; a command of the addon's user on root's `PATH` (`runtime.bin`); a timer's unit that runs something other than the addon's own program (B5e); the root shell addon's service taken over (B5f); a file of the package that rfd or root reads (B5h); a hook that runs as more than the addon (B5i) | The generated unit, the validator, the helper's allowlist, the addon user; `runtime.bin` root-owned, appended, interactive shells only, checked at login (B5d); a timer's service rendered by the system, its timer text a closed list without `Unit=`; the shell addon holds no root itself, sshd checks root's password; device data only as checked copies; the hook as the addon's user from the stored manifest | What an addon run as root means: it is root, by definition, and the Addons page is the only warning. That the hand-back never reaches `runtime.bin` (R12) |
 
 ### B6 · occulited (and the addons) ↔ the eQ-3 interface processes
 
 | | Here that would be | In the way today | To check |
 | --- | --- | --- | --- |
-| **S**poofing | Anything on the loopback calling `putParamset` as if it were the system; a client registering a callback in somebody else's name | Nothing — the ports have no authentication. Only the loopback limits who calls | Whether a subscriber's id is checked at all |
+| **S**poofing | Anything on the loopback calling `putParamset` as if it were the system; a client registering a callback in somebody else's name; a program reporting an event to occulited in an interface's name | Nothing — the ports have no authentication, and occulited's callback listener takes an event from any caller on the loopback. Only the loopback limits who calls | Whether the interface processes check a subscriber's id at all |
 | **T**ampering | Changing a device's parameters or its pairing through the loopback | Nothing on this line | What occulited itself would notice |
 | **R**epudiation | A change nobody can attribute | occulited logs what it sends; an addon's own calls are not in occulited's log | Whether the interface processes' own logs name the caller |
 | **I**nformation disclosure | Reading every device, its values and its pairing over the loopback | Nothing on this line | — (in practice, everything) |
@@ -621,12 +752,12 @@ to confirm. The [audit log](#audit-log) says which rows were checked and what ca
 
 | | Here that would be | In the way today | To check |
 | --- | --- | --- | --- |
-| **S**poofing | A file that claims to be a release for this platform | The kind is read from the content and the board from the name, shown before the install; the recovery checks both again | — |
-| **T**ampering | Changing the staged file between staging and the reboot | It lies on the userfs, writable by root only | Whether the sum is checked again at install time or only at staging |
+| **S**poofing | A file that claims to be a release for this platform; a request to the recovery's menu from another site | The kind is read from the content, the platform from the image's own boot partition, shown before the install; the recovery checks both again; the recovery's actions take a POST whose `Origin` or `Referer` is the host's | — |
+| **T**ampering | Changing the staged file between staging and the reboot; an install or a restore started by whoever reaches the recovery's menu | It lies on the userfs, writable by root only; read in full again before the marker is set when it is not the file that was checked; the recovery compares the image with the archive's checksum before and while it writes. The menu itself: nothing but the network (R14) | — |
 | **R**epudiation | — | The install is logged, and the recovery system keeps its own log | — |
-| **I**nformation disclosure | — | — | — |
-| **D**enial of service | A staged file that fills the userfs; a system that stays in the recovery | The space the recovery will unpack is checked at staging and again at install; a nightly backup on the userfs keeps room for an update; the Status page watches for a system that does not come back, and a boot that does not complete falls back to the previous system | — |
-| **E**levation | The whole line: a staged file becomes the next system | The administrator's confirmation, the sum, the recovery system's checks | Signing. Today a sum published by the same party as the file is the only tie; this is the single most valuable place for a signature |
+| **I**nformation disclosure | A backup, with the radio keys, downloaded from the recovery's menu | Nothing but the network: the menu needs no login (R14); it answers only while the recovery runs | — |
+| **D**enial of service | A staged file that fills the userfs; a system that stays in the recovery; a factory reset from the recovery's menu | The space the recovery will unpack is checked at staging and again at install; a nightly backup on the userfs keeps room for an update; the Status page watches for a system that does not come back, and a boot that does not complete falls back to the previous system; a write that did not finish is retried once, then the recovery waits; one recovery action at a time | — |
+| **E**levation | The whole line: a staged file becomes the next system; the recovery's *Reset Admin Passwords* makes the next visitor the administrator (R15) | The administrator's confirmation, the sum, the recovery system's checks; the reset's marker is root's to write and used once | Signing. Today a sum published by the same party as the file is the only tie; this is the single most valuable place for a signature |
 
 ## Trust statements
 
@@ -652,6 +783,12 @@ What follows from it:
 - **Confined** (the default): its own user, its own tree, its own unit. It is trusted with its own data, the
   loopback — and therefore the devices (B6) —, the local token's read of names and rooms, its own token's scopes and
   the system's TLS key (`certs`). It is not trusted with root, with another addon's tree, or with the radio keys.
+- **What its manifest declares**, shown before the install, a confined addon is trusted with as well, each within
+  the checks of its boundary: its commands on the `PATH` of root's interactive shells (`runtime.bin`, B5d); other
+  addons' group-readable data in its timers' runs (`runtime.read_addon_data`, B5e); an interface process of its own
+  that lite-rpc offers (`runtime.rpc_interface`, B5g); device descriptions that rfd reads (`devices`, B5h); a hook in
+  every backup and the encrypted backups a target it provides is handed (`backup`, B5i); powering the system off
+  (`power:halt`); the CCU's kept ReGa database (`regadom:read`). Installing the addon is the decision to grant them.
 - **Root:** there is no boundary left; choosing it is a decision to hand the system over. The Addons page says so.
 - **In the browser** the addon is same-origin with the shell. The decision is defence in depth, not a separate origin:
   the API cookie is kept away from `/addons/`, API writes need a header credential, `Origin` and `Sec-Fetch-Site` are
@@ -680,8 +817,10 @@ release hosting.**
 ### T6 · The administrator's browser is trusted
 
 Sessions live in a cookie; a compromised browser or a malicious extension has the administrator's rights. Nothing
-here defends against that, and the confirmations (the password again for the key sheet, an SSH key, root's password,
-a passkey) are the one place where a stolen session alone is not enough.
+here defends against that, and the confirmations are the one place where a stolen session alone is not enough: the
+password again, or a fresh login at the provider, for the device key sheet, adding an SSH key, arming an addon's key
+for root, setting root's password, adding or removing a passkey, downloading an unencrypted backup while encryption is
+set up, and approving a program's pairing request for backups - which a passkey confirms as well.
 
 What is defended is the browser against *other sites*: the cookie is `SameSite=Lax`, a state-changing request on it
 must come from this origin (`Sec-Fetch-Site`, else `Origin`/`Referer`) **and** carry the custom header
@@ -697,7 +836,7 @@ Known, accepted for now, and written down so that nobody has to rediscover them.
 | # | Risk | Why it is accepted | What would remove it |
 | --- | --- | --- | --- |
 | R1 | **A same-origin addon frame can read the parent page** and act with the user's rights | Separate origins would break the addon interface every CCU addon relies on; defence in depth was chosen instead: the `Origin`/`Sec-Fetch-Site` check, the API cookie kept away from `/addons/` (a gate cookie of its own), the header credential on state-changing calls, the shell's CSP. Against a *malicious* addon page on the origin they add nothing — it can read the parent, send the header and call the API with the browser's cookie or with the session id the gate hands its server as `X-Occulite-Session`. What they take away: an addon that forwards or logs its requests' cookies no longer holds the API's; a form post or link from another site is stopped twice; a script injected into the shell has no inline execution | Addons on an origin of their own, which is a break with the CCU convention |
-| R2 | **An addon reaches the devices over the loopback**, whatever its confinement | The interface processes have no authentication and are eQ-3's (T3) | A proxy in front of the interface processes that knows callers — a large change, and it would break addons that talk to 2001 directly |
+| R2 | **An addon reaches the devices over the loopback**, whatever its confinement - and what else listens there without a credential: an addon's own interface process (B5g: lite-addon-logic's variables and programs, an area of lite-addon-alarm that allows it) and occulited's callback listener, which takes an event in an interface's name (B6) | The interface processes have no authentication and are eQ-3's (T3); an addon's interface speaks their protocol so that every client of an interface process is a client of it; the loopback is trusted (T4), and that covers both | A proxy in front of the interface processes that knows callers — a large change, and it would break addons that talk to 2001 directly. Planned as a first step: the interface ports held to the clients that declare them, by the firewall's owner match |
 | R3 | **A release is only as trustworthy as its host** | Signing is not built yet | Signed releases, the public key in the image |
 | R4 | **The eQ-3 processes are unaudited binaries** with the radio and the keys | Their source is not ours; each runs as its own user with no capabilities, so a compromise reaches its own files, its keys and the devices, not root | Nothing within compatibility; a mandatory access control profile would narrow it further |
 | R5 | **No quota for an addon**: it can fill the userfs or the journal | The storage hint warns, but nothing enforces | Per-addon limits in the unit (systemd's `MemoryMax`, a quota on the tree) |
@@ -709,6 +848,8 @@ Known, accepted for now, and written down so that nobody has to rediscover them.
 | R11 | **No second factor of the system's own**: a passkey is an alternative login, and the password alone still opens a session | A decision for a household system; an identity provider brings its own second factor | A second factor (TOTP, or passkeys required) as an option |
 | R12 | **An addon's command names reach an interactive root shell** (B5d, `runtime.bin`): a name only the addon has - `htop`, say - runs the root-owned file the addon's package installed; and an addon process that held a file in its bin directory open for writing before the walk keeps that descriptor | The files are the package's, as trusted as the install, which runs `update_script` as root; nothing its user makes later is taken over, the directory is appended (no system command is shadowed) and interactive shells only; the walk before a start runs with the unit's processes ended | The tools in a directory outside the addon's tree, copied there by root at the install |
 | R13 | **A root session in a browser tab** (B5f): with lite-addon-shell installed and switched on, root's password is typed into a page on the system's origin, which other addons' pages share - a page there cannot open or reach a shell session, but it can imitate the sign-in sheet; a compromised administrator's browser reads and types in an open terminal and learns the password at the next sign-in; a compromise of the addon's confined service is root from the user's next sign-in on | The addon is no root code: sshd stays the door (SSH off switches it off), it is off after every install, limited in time, for administrators' web sessions only, HTTPS only and refused through a tunnel addon by default; without it installed nothing changes | Addons on an origin of their own (R1), or a sign-in that does not ask for root's password in a page |
+| R14 | **The recovery system's menu needs no login** (B8): while the recovery runs - during an update, or after somebody started it - whoever reaches it on the network can download a backup with the radio keys, restore one, install an image, erase the system or reset the administrators' access; the system's firewall does not run there | It is the way back into a system nobody can sign in to any more, and it was the CCU's and OpenCCU's before; it runs for minutes during an update, with the install holding the one action lock, and otherwise only when it was asked for; another site cannot trigger an action through a browser | A login on the recovery's menu that does not depend on the system it repairs - the administrators' hashes read from the userfs, or a code shown on the console. A login there is planned |
+| R15 | **A system without an administrator belongs to the first who reaches it**: at the first boot, after a factory reset and after the recovery's *Reset Admin Passwords*, the web port asks whoever opens it to set the administrator's password | No password ships with the image, and none can be assumed after a reset; the recovery's confirmation says so, and the Status page says for a week that the access was reset | A setup that asks for something only the owner has - a code on the console or the device, or the press of the radio module's button. A setup code before the first administrator password is planned |
 
 Vulnerabilities in the components the image is built from (the Buildroot packages, the Go modules, the Java
 runtime, the kernel) are not a residual risk of their own: a daily [report](https://openccu-lite.github.io/openccu-lite/cve-en.html) lists the severe ones
@@ -718,6 +859,70 @@ archives are outside it (R4).
 ## Audit log
 
 The "to check" rows that were checked, and what became of them. One entry per slice of a review.
+
+**2026-12-04 — the documents against the code of 2.1.0-rc.3.** security.md, this document, the ASVS checklist and the
+EN 303 645 baseline re-read against the fork's `lite` and occulited's `master` as released in 2.1.0-rc.3, and against
+the addons that cross a boundary (lite-addon-logic, -alarm, -shell, -sync, -tools, -wireguard, -tailscale, -homebrew)
+and the catalogue. By reading; nothing was measured on a system in this pass, and the rows that need a measurement
+say so. Written in since the review of 2026-10-30, beyond the slices of 2026-11-08 and 2026-12-01:
+
+- **the helper** (B3, B4): fifteen new operations - the addon profile snippet, device data, the backup hook, the
+  backup's estimate and tag, an addon account's and runtime directories' removal, the addon parents' modes, an
+  imported addon, a disabled addon's directory, the Pi's throttling state and undervoltage log, systemd's io
+  accounting, the userfs's mount options, an interface's IPv6 settings - and the shell off the program list;
+- **the addons** (A2, B5): an addon as an interface process (B5g), an addon's device data (B5h), its hook in the
+  backup and the backup targets it provides (B5i), the watchdog, the scopes `power:halt`, `regadom:read` and
+  `meta:interface`, the system's own account of a manifest before the install, and the addon's key for root that the
+  system can arm, which lite-addon-shell does not use (B5f);
+- **the API** (B1, B2): no credential from a URL on the API or at the gate; a session question that does not count as
+  activity; a paired program's access to backups; the levels on addon pages (A4);
+- **the recovery system** (B8, A1, A8): the staged file read in full before the reboot, a release installed from its
+  archive with the checksum compared twice, the retry and the wait after a write that did not finish, the check after
+  the update; the menu without a login, its request check and its one action at a time (R14); *Reset Admin Passwords*
+  and the system without an administrator (R15);
+- **cryptography** (B1, B7): the hybrid post-quantum key exchange first on HTTPS and SSH, the AEAD ciphers first on
+  SSH, P-384 for the keys the system makes;
+- **assets and scope**: the kept ReGa database, the addons' own secrets, the journal and its copies on a stick or a
+  share, backups at an addon's target; the hypervisor and its guest agent as physical access.
+
+The questions this pass left open at the trust statements were decided the same day and are written in: T2 names
+what a manifest declares, T6 the full list of confirmations; T4 stands as it is and covers both a false event handed
+to occulited and a call to another addon's interface (R2), with a restriction of the interface ports to declared
+clients planned; R14 and R15 are accepted, with a login on the recovery's menu and a setup code before the first
+administrator password planned.
+
+| row | outcome |
+| --- | --- |
+| B1 *Spoofing* — what a self-signed system gives the browser to pin; HSTS after a way back to OpenCCU | **open**, not looked at in this pass |
+| B1 *Tampering* — whether any GET changes state | the fourteen `GET` routes added since 2026-10-30 are reads by the API's own description; `GET /state` refreshes a session's idle timer, which `?peek=1` leaves alone — no finding |
+| B1 *Repudiation* — a new state-changing route logs its caller | by construction: the middleware logs every non-safe call of a scope that changes the system with `user` and `remote` unless the handler did; the new routes (the addon timers, `power:halt`, the regadom's removal, the storage and backup settings, the addon key's arming) fall under it. A call with `meta:interface` is left out like a metadata write — no finding |
+| B1 *Information disclosure* — the list of open routes | `open()` is unchanged since 2026-10-30; what `/version` answers grew by the interfaces' names (noted 2026-11-09) — no finding |
+| B1 *Denial of service* — the follow stream's per-session cost | **open** |
+| B1 *Elevation* — every route's scope, mechanically | 31 routes added, each in the table with its scope; four new scopes (`power:halt`, `timers:addon`, `meta:interface`, `regadom:read`), none of them part of a level below *administer*; `TestRouteTable` runs in occulited's CI — no finding |
+| B2 *Spoofing* — both header removals after a lighttpd change | kept by the gate's Lua test and the fork's lighttpd container tests, which CI runs on every commit; not measured again here |
+| B2 *Information disclosure*, *Denial of service* — an answer the same for everyone; how many long-lived answers a session may hold | **open** |
+| B2 *Elevation* — no route trusts the gate alone; the level on addon pages | the middleware checks the session on every `/api/*` call, unchanged. The gate does not look at the level: of this project's addons, lite-addon-logic, -sync, -shell, -wireguard and -tailscale ask for *administer*, lite-addon-alarm lets *operate* arm and disarm and keeps its settings to administrators — written into A4, no finding |
+| B3 *Spoofing* — who is in the `occulite` group | nobody but the service's own user (the fork's user table); the validator still refuses the group — no finding |
+| B3 *Tampering* — a new operation's field list | of the fifteen new operations ten refuse a field they do not use; five (`addon-devicedata`, `addon-profile`, `addon-home-remove-all`, `addonuser-remove`, `addonruntime-remove`) ignore it. Nothing reads such a field, so it is no way in, but B3's sentence said every operation refuses: reworded, and the row's check sharpened |
+| B3 *Information disclosure* — each new read path | one new file, hmipserver's `groups.gson`, counted for a backup import; the regadom is now answered whole, to `regadom:read` alone — no finding |
+| B3 *Elevation* — every prefix and program | no new prefix; one exact marker added (the radio module's reset after a factory reset); the LED directory left the prefixes and `sh` the programs, both for typed operations. The marker of the recovery's reset is under no prefix. The `.link` files under `/etc/config` that udev applies are the daemon's to write: link settings, no command — no finding |
+| B4 *Tampering* — a new trusted-link case | none: the new operations open by descriptor without following a link (device data, the parents' modes, the backup's tag) or derive every path from an addon's id — no finding |
+| B4 *Information disclosure*, *Denial of service* — each new operation's answer; which run long | sizes and directory names (the estimate), the undervoltage lines of the kernel's log, the firmware's throttling word, a hook's last 4 KiB of output; the estimate ends after two minutes, a hook at its declared limit, and the backup scripts run in a unit of their own at the lowest priority — no finding |
+| B4 *Elevation* — new operations: what each lets the unprivileged side do | read one by one, B3's table says it for each; the two that run or place something of an addon's (the hook, device data) take nothing but the addon's id and a staging directory from the daemon — no finding |
+| B5 *Spoofing* — the ingress socket's directory after every start | **open** in this pass: not measured again (last on 2026-10-30) |
+| B5 *Tampering*, *Information disclosure* — what an addon user can write and read, measured | **open** in this pass: no walk on a system. New on the list: the Unix sockets under `/run` that every user may connect to, systemd 262's varlink sockets among them - what they answer an addon's user is not assessed yet |
+| B5 *Repudiation*, *Denial of service* — an addon's calls in the log; filling the userfs | **open**, as before (R5) |
+| B5 *Elevation* — the hand-back never reaches `runtime.bin` | the ownership walk leaves the directory out by the stored manifest, read by the helper itself, and the two removals of an addon's directory take it as root first — no finding |
+| B6 *Spoofing* — whether a subscriber's id is checked | occulited's own callback listener checks nothing: an event for an interface is taken from any caller on the loopback, so a program on the system can report values in an interface's name. Inside what the loopback is trusted with (T4), written into B6 and R2. Whether eQ-3's processes check an id: **open** |
+| B6 *Tampering*, *Repudiation* — what occulited would notice; whether the processes' logs name a caller | **open** |
+| B6 *Denial of service* — a subscriber's callback that hangs | occulited ends the one connection that holds an interface process through the helper and registers again; for other subscribers **open** |
+| B6 *Elevation* — what each daemon's user can write | the units read again: each its own user, an empty capability set, `NoNewPrivileges`, `ProtectSystem=strict` — no finding |
+| B7 *Spoofing* — whether the trust stores are kept current | **open** |
+| B7 *Tampering* — device firmware bundles have no published sum | unchanged, known |
+| B7 *Information disclosure* — a new outbound call | occulited's list of pinned destinations is unchanged since 2026-10-30; the addons' own calls are theirs (B7) — no finding |
+| B7 *Elevation* — the parsers | fuzz tests still missing |
+| B8 *Tampering* — whether the sum is checked again at install time | answered: occulited reads the staged file in full before the reboot, and the recovery compares a release's image with the archive's checksum before and while it writes. It is the archive's own sum both times, not the published one (R3) |
+| B8 *Elevation* — signing | still missing (R3). New here: the recovery's menu without a login (R14) and the system without an administrator (R15), both older than this review and now written down |
 
 **2026-12-01 — B5e, an addon's timers, and B5f, the root shell addon** (for lite-addon-sync and lite-addon-shell):
 written into the boundary from occulited's own timers for addons (`timers:addon`, `runtime.timers`,
