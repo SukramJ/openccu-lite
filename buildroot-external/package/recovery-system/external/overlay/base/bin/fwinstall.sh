@@ -638,6 +638,8 @@ write_end()
   # a complete install ends an earlier failure as well (S90AutoUpdate's state; also when the
   # update that succeeded was uploaded on the recovery's page)
   rm -f /usr/local/.recoveryWriteFailed /tmp/.recoveryWriteFailed /tmp/.recoveryWaiting 2>/dev/null
+  # what the running system had checked of this update (zip_stream_checked) is used up
+  rm -f "${CHECK_MARKER}" 2>/dev/null
   return 0
 }
 
@@ -805,6 +807,61 @@ zip_stream_carve()
   cat >/dev/null
 }
 
+# zip_stream_keep <zip>: head.bin and bootfs.part from the start of the image, without the
+# rest of it - for an archive the running system has checked (zip_stream_checked). The
+# pipe ends when dd has its blocks; unzip is then told so (SIGPIPE), which is no failure
+# here: what counts is that both files have their sizes (zip_stream_verify looks).
+zip_stream_keep_head()
+{
+  stream_take "${STREAM_BOOT_START}" "${STREAM_DIR}/head.bin" &&
+  /bin/dd bs=1M count=$((STREAM_BOOT_SIZE / STREAM_MIB)) iflag=fullblock of="${STREAM_DIR}/bootfs.part" conv=fsync status=none
+}
+
+zip_stream_keep()
+{
+  /usr/bin/unzip -p "${1}" "${STREAM_MEMBER}" 2>/dev/null | zip_stream_keep_head
+}
+
+# openccu-lite: what the running system checked before the reboot.
+#
+# occulited reads a staged update in full before it reboots into the recovery - the
+# image inflated and hashed against the checksum the archive carries for it - and leaves
+# a marker beside the update link when it arms it: the archive's path and size, the
+# sha256 of the whole archive, the image's name and that checksum. The marker is not
+# believed, the archive is held against it: step 2 has hashed the file anyway, and only
+# when that checksum, the path, the size, the image's name and its checksum are the
+# marker's - the bytes are the ones that were checked - zip_stream_verify leaves out its
+# pass over the whole image and keeps only the boot partition. Nothing is written before
+# the image's checksum has been verified, as before: by occulited for exactly these
+# bytes, or here. The pass that writes the image compares its checksum in every case
+# (fwinstall_stream_rootfs). No marker, or one that does not fit: the full pass.
+CHECK_MARKER=/usr/local/.firmwareUpdate.checked
+
+# check_marker_get <KEY>: a value of the marker, plain characters only
+check_marker_get()
+{
+  sed -n "s/^${1}=\\([A-Za-z0-9._+\\/-]*\\)\$/\\1/p" "${CHECK_MARKER}" 2>/dev/null | head -n 1
+}
+
+# zip_stream_checked <zip> <its sha256>: 0 when the marker is for exactly this archive
+# and this image (STREAM_MEMBER and STREAM_SHA256, from zip_stream_probe)
+zip_stream_checked()
+{
+  local zip="${1}" sum="${2}" v=""
+  # a file of root's, not a link
+  [[ -f "${CHECK_MARKER}" ]] && [[ ! -L "${CHECK_MARKER}" ]] || return 1
+  [[ "$(stat -c%u "${CHECK_MARKER}" 2>/dev/null)" = "0" ]] || return 1
+  [[ "$(check_marker_get CHECK_FORMAT)" = "1" ]] || return 1
+  v=$(check_marker_get CHECK_ARCHIVE)
+  [[ -n "${v}" ]] && [[ "$(readlink -f "${v}" 2>/dev/null)" = "$(readlink -f "${zip}" 2>/dev/null)" ]] || return 1
+  v=$(check_marker_get CHECK_SIZE)
+  [[ -n "${v}" ]] && [[ "${v}" = "$(stat -c%s "${zip}" 2>/dev/null)" ]] || return 1
+  [[ "${#sum}" -eq 64 ]] && [[ "$(check_marker_get CHECK_SHA256)" = "${sum}" ]] || return 1
+  [[ -n "${STREAM_MEMBER}" ]] && [[ "$(check_marker_get CHECK_MEMBER)" = "${STREAM_MEMBER}" ]] || return 1
+  [[ "${#STREAM_SHA256}" -eq 64 ]] && [[ "$(check_marker_get CHECK_MEMBER_SHA256)" = "${STREAM_SHA256}" ]] || return 1
+  return 0
+}
+
 zip_stream_rootfs()
 {
   stream_take "${STREAM_ROOT_START}" /dev/null &&
@@ -876,19 +933,26 @@ zip_stream_prepare()
 
 # zip_stream_verify <zip>: fwprepare's check of the image - one pass over the whole
 # stream, no partition written. Leaves head.bin, bootfs.part and the description
-# fwinstall reads in the update directory.
+# fwinstall reads in the update directory. For an archive the running system checked
+# before the reboot (zip_stream_checked: step 2's checksum of the file is the marker's)
+# the pass over the whole image is left out, and only the boot partition is read.
 zip_stream_verify()
 {
-  local zip="${1}" here="" there=""
+  local zip="${1}" here="" there="" checked=""
 
   STREAM_DIR="${TMPDIR}"
-  if ! zip_stream_run "${zip}" zip_stream_carve; then
-    echo "ERROR: (reading ${STREAM_MEMBER} from the archive)"
-    exit 1
-  fi
-  if [[ "${STREAM_GOT}" != "${STREAM_SHA256}" ]]; then
-    echo "ERROR: (sha256sum of ${STREAM_MEMBER})"
-    exit 1
+  if zip_stream_checked "${zip}" "$(echo "${CHKSUM:-}" | awk '{ print tolower($1) }')"; then
+    checked="yes"
+    zip_stream_keep "${zip}"
+  else
+    if ! zip_stream_run "${zip}" zip_stream_carve; then
+      echo "ERROR: (reading ${STREAM_MEMBER} from the archive)"
+      exit 1
+    fi
+    if [[ "${STREAM_GOT}" != "${STREAM_SHA256}" ]]; then
+      echo "ERROR: (sha256sum of ${STREAM_MEMBER})"
+      exit 1
+    fi
   fi
   if [[ "$(stat -c%s "${TMPDIR}/head.bin" 2>/dev/null)" != "${STREAM_BOOT_START}" ]] ||
      [[ "$(stat -c%s "${TMPDIR}/bootfs.part" 2>/dev/null)" != "${STREAM_BOOT_SIZE}" ]]; then
@@ -921,7 +985,11 @@ zip_stream_verify()
     echo "STREAM_ROOT_SIZE=${STREAM_ROOT_SIZE}"
   } >"${TMPDIR}/${STREAM_ENV}" || { echo "ERROR: (${STREAM_ENV})"; exit 1; }
   sync 2>/dev/null || true
-  echo -ne "OK (sha256sum, streamed), "
+  if [[ -n "${checked}" ]]; then
+    echo -ne "OK (the archive's sha256 is the one checked before the reboot), "
+  else
+    echo -ne "OK (sha256sum, streamed), "
+  fi
 }
 
 # stream_env_get <update directory> <KEY>: a value of the description, plain characters only

@@ -629,17 +629,32 @@ a fuzz test should see first.
 
 ### B8 · The running system ↔ the recovery system
 
-**Crosses:** a staged release file and the marker that arms the install; the recovery system writes the boot and
-root partitions at the next boot and keeps `/usr/local`. In the other direction the recovery leaves its install log,
+**Crosses:** a staged release file, the marker that arms the install, and the note of what the running system checked
+(the file's path, size and SHA-256, the image's name and the checksum the archive carries for it); the recovery system
+writes the boot and root partitions at the next boot and keeps `/usr/local`. In the other direction the recovery leaves its install log,
 and the marker of its *Reset Admin Passwords*, for the system that starts next.
 
-**Checked by:** the file's kind (from its content) and its published checksum when it is staged; then the staged file
-read in full before the reboot, as the recovery will read it - every member to its end, every checksum in the archive
-against the member it names, the image's platform against this hardware, its boot partition against the one that is
-there - and again before the marker is set when the file is no longer the one that was checked; the space it needs at
-staging and at install; the administrator's confirmation; and the recovery system's own checks of kind, board and
-space. A release archive is installed from the archive: the recovery streams the image through its checksum once
-before a partition is touched and compares the stream again while it writes the root partition. A write that did not
+**Checked by:** the file's kind (from its content) and its published checksum when it is staged (a download that does
+not match it is dropped before it is read again); then the staged file read in full before the reboot, as the recovery
+will read it - every member to its end, every checksum in the archive against the member it names, the image's
+included, the image's platform against this hardware, its boot partition against the one that is there - and again
+before the install is armed when the file is no longer the one that was checked; the space it needs at staging and at
+install; the administrator's confirmation; and the recovery system's own checks of kind, board and space.
+
+A release archive is installed from the archive. The recovery computes the archive's SHA-256, and holds the archive
+against the note the running system left when the install was armed. **The note is not believed, the archive is
+measured against it:** only when the path, the size, the archive's SHA-256, the image's name and the image's checksum
+are the note's - the bytes are the ones the running system checked - the recovery leaves out its own pass of the
+whole image through its checksum before a partition is touched. With no note, a note that does not fit, one that is
+not root's file or is a link, it streams the image through its checksum first, as before. While it writes the root
+partition it compares the stream with the archive's checksum in every case. The note gives nobody a new power: it is
+written through the helper as root, like the marker that arms the install, and whoever can write either can write the
+archive and the checksum in it as well, since the archives are not signed (R3). The note is written only after the
+running system's full check, which inflated and hashed the image against the archive's checksum, so before the first
+write "the archive is the file the running system checked" stands for "the image matches the archive's checksum":
+nothing is written before the image's own checksum has been verified, on one side of the reboot or the other. Only a
+fault in occulited's check would be found later, while the root partition is written; the recovery then stays in the
+recovery with the partition half written, as after any write that did not finish. A write that did not
 finish is tried once more, and after that the recovery waits rather than start a half-written system. Three minutes
 after the first start the system says whether the update succeeded or what differs.
 
@@ -753,7 +768,7 @@ to confirm. The [audit log](#audit-log) says which rows were checked and what ca
 | | Here that would be | In the way today | To check |
 | --- | --- | --- | --- |
 | **S**poofing | A file that claims to be a release for this platform; a request to the recovery's menu from another site | The kind is read from the content, the platform from the image's own boot partition, shown before the install; the recovery checks both again; the recovery's actions take a POST whose `Origin` or `Referer` is the host's | — |
-| **T**ampering | Changing the staged file between staging and the reboot; an install or a restore started by whoever reaches the recovery's menu | It lies on the userfs, writable by root only; read in full again before the marker is set when it is not the file that was checked; the recovery compares the image with the archive's checksum before and while it writes. The menu itself: nothing but the network (R14) | — |
+| **T**ampering | Changing the staged file between staging and the reboot; an install or a restore started by whoever reaches the recovery's menu | It lies on the userfs, writable by root only; read in full again before the marker is set when it is not the file that was checked; the recovery hashes the archive and takes the running system's check only for exactly those bytes, else it reads the image against the archive's checksum before it writes; it compares the image with that checksum while it writes in every case. The menu itself: nothing but the network (R14) | — |
 | **R**epudiation | — | The install is logged, and the recovery system keeps its own log | — |
 | **I**nformation disclosure | A backup, with the radio keys, downloaded from the recovery's menu | Nothing but the network: the menu needs no login (R14); it answers only while the recovery runs | — |
 | **D**enial of service | A staged file that fills the userfs; a system that stays in the recovery; a factory reset from the recovery's menu | The space the recovery will unpack is checked at staging and again at install; a nightly backup on the userfs keeps room for an update; the Status page watches for a system that does not come back, and a boot that does not complete falls back to the previous system; a write that did not finish is retried once, then the recovery waits; one recovery action at a time | — |
@@ -876,8 +891,9 @@ say so. Written in since the review of 2026-10-30, beyond the slices of 2026-11-
   system can arm, which lite-addon-shell does not use (B5f);
 - **the API** (B1, B2): no credential from a URL on the API or at the gate; a session question that does not count as
   activity; a paired program's access to backups; the levels on addon pages (A4);
-- **the recovery system** (B8, A1, A8): the staged file read in full before the reboot, a release installed from its
-  archive with the checksum compared twice, the retry and the wait after a write that did not finish, the check after
+- **the recovery system** (B8, A1, A8): the staged file read in full before the reboot, the note of that check which
+  the recovery holds the archive against,
+  a release installed from its archive with the image's checksum compared while it is written, the retry and the wait after a write that did not finish, the check after
   the update; the menu without a login, its request check and its one action at a time (R14); *Reset Admin Passwords*
   and the system without an administrator (R15);
 - **cryptography** (B1, B7): the hybrid post-quantum key exchange first on HTTPS and SSH, the AEAD ciphers first on
@@ -921,7 +937,7 @@ administrator password planned.
 | B7 *Tampering* — device firmware bundles have no published sum | unchanged, known |
 | B7 *Information disclosure* — a new outbound call | occulited's list of pinned destinations is unchanged since 2026-10-30; the addons' own calls are theirs (B7) — no finding |
 | B7 *Elevation* — the parsers | fuzz tests still missing |
-| B8 *Tampering* — whether the sum is checked again at install time | answered: occulited reads the staged file in full before the reboot, and the recovery compares a release's image with the archive's checksum before and while it writes. It is the archive's own sum both times, not the published one (R3) |
+| B8 *Tampering* — whether the sum is checked again at install time | answered: occulited reads the staged file in full before the reboot, the image against the archive's checksum included, the recovery hashes the archive and leaves out its own pass before the write only when that hash is the one occulited noted, and it compares a release's image with the archive's checksum while it writes. In the recovery it is the archive's own sum, not the published one (R3) |
 | B8 *Elevation* — signing | still missing (R3). New here: the recovery's menu without a login (R14) and the system without an administrator (R15), both older than this review and now written down |
 
 **2026-12-01 — B5e, an addon's timers, and B5f, the root shell addon** (for lite-addon-sync and lite-addon-shell):

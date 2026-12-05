@@ -24,6 +24,13 @@
 #     docker or the host's loop devices are not available (the project's own runner has no
 #     /dev/loop-control; GitHub's runners and a workstation have).
 #
+#   - what the running system checked before the reboot: occulited leaves a marker beside the
+#     update link - the archive's path, size and sha256, the image's name and checksum. The
+#     recovery holds the archive against it (zip_stream_checked) and, only when everything fits,
+#     leaves out its own pass over the whole image before the write; the write's comparison of
+#     the image with the archive's checksum stays. Every marker that does not fit, is not root's
+#     file or is a link means the full pass.
+#
 #   - occulited makes the same decision before the reboot (how much room the recovery will need:
 #     internal/system/updatestream.go). Its fixtures - tiny zips of every shape with the verdict
 #     on each - are read here too when occulited's source is given, so the two cannot drift
@@ -45,7 +52,7 @@ ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails+1)); }
 
 bash -n "$FW" && ok "fwinstall.sh parses" || bad "fwinstall.sh does not parse"
-for fn in mbr_part zip_stream_probe zip_stream_run zip_stream_carve zip_stream_rootfs image_platform zip_stream_prepare zip_stream_verify stream_env_get fwinstall_stream_rootfs fwinstall_stream_bootfs; do
+for fn in mbr_part zip_stream_probe zip_stream_run zip_stream_carve zip_stream_rootfs image_platform zip_stream_prepare zip_stream_verify stream_env_get fwinstall_stream_rootfs fwinstall_stream_bootfs zip_stream_keep zip_stream_keep_head check_marker_get zip_stream_checked; do
   grep -q "^$fn()\$" "$FW" || bad "$fn() is not in fwinstall.sh"
 done
 [ "$fails" = 0 ] && ok "the stream functions are there"
@@ -70,6 +77,14 @@ echo "$sp" | awk '/rm -rf "\$\{TMPDIR\}"/ && !r { r = NR } /resize_rootfs "/ && 
 sv=$(sed -n '/^zip_stream_verify()$/,/^}$/p' "$FW")
 echo "$sv" | awk '/STREAM_GOT.*!=.*STREAM_SHA256/ && !c { c = NR } /image_platform/ && !p { p = NR } />"\$\{TMPDIR\}\/\$\{STREAM_ENV\}"/ && !e { e = NR } END { exit !(c && p && e && c < p && p < e) }' \
   && ok "zip_stream_verify: the checksum, the platform, then the description fwinstall reads" || bad "zip_stream_verify's order"
+# the marker: asked with the file's own checksum of step 2, the full pass in the other branch; the
+# write's comparison is in fwinstall_stream_rootfs whatever the marker said; a finished install
+# removes it
+echo "$sv" | grep -q 'if zip_stream_checked "${zip}" "$(echo "${CHKSUM:-}" | awk' && ok "zip_stream_verify asks the marker with the checksum fwprepare computed of the file" || bad "zip_stream_verify does not ask zip_stream_checked with CHKSUM"
+echo "$sv" | awk '/zip_stream_checked/ && !m { m = NR } /^  else$/ && m && !e { e = NR } /zip_stream_run "\$\{zip\}" zip_stream_carve/ && !r { r = NR } END { exit !(m && e && r && m < e && e < r) }' \
+  && ok "and reads the whole image when the marker does not fit" || bad "the full pass is not the marker's other branch"
+sed -n '/^zip_stream_checked()$/,/^}$/p' "$FW" | grep -q 'CHECK_SHA256)" = "${sum}"' && ok "zip_stream_checked compares the archive's sha256" || bad "zip_stream_checked does not compare CHECK_SHA256"
+sed -n '/^write_end()$/,/^}$/p' "$FW" | grep -q 'rm -f "${CHECK_MARKER}"' && ok "a finished install removes the marker" || bad "write_end leaves the marker"
 # install: every check before the first write, the rootfs before the boot partition, the checksum again
 sr=$(sed -n '/^fwinstall_stream_rootfs()$/,/^}$/p' "$FW")
 echo "$sr" | awk '/different size than provided image/ { s = NR } /incorrect hardware platform/ { p = NR } /is gone/ { g = NR } /zip_stream_run/ && !w { w = NR } END { exit !(s && p && g && w && s < w && p < w && g < w) }' \

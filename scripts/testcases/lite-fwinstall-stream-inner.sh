@@ -139,7 +139,55 @@ probes() {
     echo "skip the shared fixtures: no occulited source given, or it has none yet (internal/system/testdata/updatestream)"
   fi
 }
-if [ "$PART" != disk ]; then probes; fi
+# --- the marker of what the running system checked: zip_stream_checked, taken from fwinstall.sh ---------
+# checked <zip> <sha256>: "yes" or "no" (STREAM_MEMBER and STREAM_SHA256 as the probe sets them)
+checked() {
+  busybox sh -c ". '$W/probe-fn.sh'; . '$W/marker-fn.sh'; CHECK_MARKER='$W/m/marker'; zip_stream_probe \"\$1\" || { echo noprobe; exit; }; if zip_stream_checked \"\$1\" \"\$2\"; then echo yes; else echo no; fi" checked "$1" "$2" 2>&1
+}
+markers() {
+  sed -n '/^check_marker_get()$/,/^}$/p; /^zip_stream_checked()$/,/^}$/p' "$FW" >"$W/marker-fn.sh"
+  grep -q '^zip_stream_checked()$' "$W/marker-fn.sh" && grep -q '^check_marker_get()$' "$W/marker-fn.sh" && ok "marker: both functions extracted" || { bad "marker: functions not found in $FW"; return; }
+  M="$W/m"; mkdir -p "$M"; cd "$M" || return
+  tiny a.img 'start=1,size=2048,type=c,bootable\nstart=2049,size=2048,type=83\n'; sha256sum a.img >a.img.sha256; echo de >EULA.de; echo en >EULA.en
+  rm -f "$M/u.zip"; /usr/bin/zip -q "$M/u.zip" a.img a.img.sha256 EULA.de EULA.en
+  ZS=$(sha256sum "$M/u.zip" | cut -d' ' -f1); IS=$(cut -d' ' -f1 a.img.sha256); SZ=$(stat -c%s "$M/u.zip")
+  # mk [KEY=value ...]: the marker occulited writes for u.zip, with lines replaced
+  mk() {
+    rm -f "$M/marker"
+    printf 'CHECK_FORMAT=1\nCHECK_ARCHIVE=%s\nCHECK_SIZE=%s\nCHECK_MTIME=1\nCHECK_SHA256=%s\nCHECK_MEMBER=a.img\nCHECK_MEMBER_SHA256=%s\n' "$M/u.zip" "$SZ" "$ZS" "$IS" >"$M/marker"
+    for kv in "$@"; do sed -i "s|^${kv%%=*}=.*|$kv|" "$M/marker"; done
+  }
+  no() { # <what> [KEY=value ...]
+    what=$1; shift; mk "$@"
+    [ "$(checked "$M/u.zip" "$ZS")" = no ] && ok "marker: $what: the full pass" || bad "marker $what: $(checked "$M/u.zip" "$ZS")"
+  }
+  mk
+  [ "$(checked "$M/u.zip" "$ZS")" = yes ] && ok "marker: the archive, its size, its sha256, the image and its checksum fit: taken" || bad "marker good: $(checked "$M/u.zip" "$ZS")"
+  [ "$(checked "$M/u.zip" "$(echo "$ZS" | tr 0-9a-f 1-9a-f0)")" = no ] && ok "marker: the file hashes to something else: the full pass" || bad "marker: another file hash is taken"
+  [ "$(checked "$M/u.zip" "")" = no ] && ok "marker: no checksum of the file: the full pass" || bad "marker: taken without the file's checksum"
+  ln -s "$M" "$W/mlink"; mk "CHECK_ARCHIVE=$W/mlink/u.zip"
+  [ "$(checked "$M/u.zip" "$ZS")" = yes ] && ok "marker: the same file through a link (the recovery's /usr/local) is the same file" || bad "marker link: $(checked "$M/u.zip" "$ZS")"
+  rm -f "$M/marker"
+  [ "$(checked "$M/u.zip" "$ZS")" = no ] && ok "marker: none there: the full pass" || bad "marker: taken without a marker"
+  no "another format" CHECK_FORMAT=2
+  no "another archive" "CHECK_ARCHIVE=$M/other.zip"
+  no "no archive named" "CHECK_ARCHIVE="
+  no "another size" "CHECK_SIZE=$((SZ + 1))"
+  no "another sha256 of the archive" "CHECK_SHA256=$(printf '%064d' 0)"
+  no "a sha256 in capitals" "CHECK_SHA256=$(echo "$ZS" | tr a-f A-F | sed 's/^./A/')"
+  no "another image name" CHECK_MEMBER=b.img
+  no "another checksum of the image" "CHECK_MEMBER_SHA256=$(printf '%064d' 0)"
+  no "a value with a shell's characters" 'CHECK_SHA256=$(id)'
+  mk; mv "$M/marker" "$M/real"; ln -s "$M/real" "$M/marker"
+  [ "$(checked "$M/u.zip" "$ZS")" = no ] && ok "marker: a link in its place: the full pass" || bad "marker: a link is taken"
+  rm -f "$M/marker"; mk; chown 1000 "$M/marker"
+  [ "$(checked "$M/u.zip" "$ZS")" = no ] && ok "marker: not root's file: the full pass" || bad "marker: another user's file is taken"
+  rm -f "$M/marker"; mkdir "$M/marker"
+  [ "$(checked "$M/u.zip" "$ZS")" = no ] && ok "marker: a directory in its place: the full pass" || bad "marker: a directory is taken"
+  rmdir "$M/marker"
+  cd / || return
+}
+if [ "$PART" != disk ]; then probes; markers; fi
 if [ "$PART" = probe ]; then
   rm -rf "$W"
   echo; [ "$fails" -eq 0 ] && { echo "lite-fwinstall-stream-inner ($KIND, probe): all checks passed"; exit 0; }
@@ -444,6 +492,78 @@ rc=$(s90 start)
 grep -q 'rebooting into the normal system' /tmp/fwinstall.log && ok "15 the log says so, as before" || bad "15 log: $(tail -c 300 /tmp/fwinstall.log)"
 }
 case15
+
+# --- what the running system checked before the reboot (the marker beside the update link) ------------
+# marker_for <zip> [KEY=value ...]: the marker occulited leaves for the archive, with lines replaced
+marker_for() {
+  z=$1; shift
+  printf 'CHECK_FORMAT=1\nCHECK_ARCHIVE=/usr/local/tmp/%s\nCHECK_SIZE=%s\nCHECK_MTIME=1\nCHECK_SHA256=%s\nCHECK_MEMBER=new-9.9.9.img\nCHECK_MEMBER_SHA256=%s\n' \
+    "$(basename "$z")" "$(stat -c%s "$z")" "$(sha256sum "$z" | cut -d' ' -f1)" "$(/usr/bin/unzip -p "$z" new-9.9.9.img.sha256 | cut -d' ' -f1)" >/usr/local/.firmwareUpdate.checked
+  for kv in "$@"; do sed -i "s|^${kv%%=*}=.*|$kv|" /usr/local/.firmwareUpdate.checked; done
+}
+
+# 16: the marker fits the archive: the image is not read in full before the write, the install is the same
+case16() {
+newdisk rpi3 || return
+rm -f /tmp/.fwinstall-writing
+mkzip /userfs/tmp/update.zip "$W/new.img" || { bad "16 setup: zip"; return; }
+marker_for /userfs/tmp/update.zip
+rc=$(fw /userfs/tmp/update.zip)
+[ "$rc" = 0 ] && ok "16 the update ran: rc 0" || { bad "16 rc $rc: $(log1)"; return; }
+grep -q "OK (the archive's sha256 is the one checked before the reboot)" "$W/run.log" && ok "16 the archive is the one that was checked" || bad "16 no such line: $(log1)"
+grep -q 'OK (sha256sum, streamed)' "$W/run.log" && bad "16 the image was read in full all the same" || ok "16 no pass over the whole image before the write"
+root_is "$W/new.img" && ok "16 the rootfs partition is the image's" || bad "16 the rootfs partition differs from the image's"
+[ "$(sum_part "${LOOP}p1")" = "$NEW_BOOT" ] && ok "16 the boot partition is the image's" || bad "16 the boot partition differs from the image's"
+[ "$(ls /userfs/tmp/update.zip-dir | LC_ALL=C sort | tr '\n' ' ')" = "bootfs.part head.bin stream.env " ] && ok "16 the update directory holds what it always holds" || bad "16 update directory: $(ls -la /userfs/tmp/update.zip-dir | tr '\n' ' ')"
+[ "$(sum_part /userfs/tmp/update.zip-dir/bootfs.part)" = "$NEW_BOOT" ] && ok "16 the kept boot partition is the image's" || bad "16 the kept boot partition differs"
+grep -q 'Finished firmware update successfully' "$W/run.log" && ok "16 finished" || bad "16 not finished: $(log1)"
+[ ! -e /usr/local/.firmwareUpdate.checked ] && ok "16 the marker is used up" || bad "16 the marker stayed"
+}
+case16
+
+# 17: the write still compares the image with the archive's checksum. occulited's full check refuses
+# an archive whose image does not match it before the reboot, so it never leaves a marker for one; a
+# marker that fits such an archive all the same (a fault in that check, a hand-made marker) is taken
+# as the marker says, and the write's own comparison refuses the image while it is written
+case17() {
+newdisk rpi3 || return
+rm -f /tmp/.fwinstall-writing
+mkzip /userfs/tmp/update.zip "$W/new.img" badsum || { bad "17 setup: zip"; return; }
+marker_for /userfs/tmp/update.zip
+rc=$(fw /userfs/tmp/update.zip)
+[ "$rc" = 1 ] && ok "17 refused: rc 1" || bad "17 rc $rc: $(log1)"
+grep -q "OK (the archive's sha256 is the one checked before the reboot)" "$W/run.log" && ok "17 the first pass was left out" || bad "17 $(log1)"
+grep -q 'ERROR: (sha256sum of the image while it was written)' "$W/run.log" && ok "17 the write's own comparison refuses it" || bad "17 $(log1)"
+}
+case17
+
+# 18: a marker that does not fit the file (the archive changed after it was checked): the full pass
+case18() {
+newdisk rpi3 || return
+rm -f /tmp/.fwinstall-writing
+OLD_BOOT=$(sum_part "${LOOP}p1"); OLD_ROOT=$(sum_part "${LOOP}p2")
+mkzip /userfs/tmp/checked.zip "$W/new.img" || { bad "18 setup: zip"; return; }
+marker_for /userfs/tmp/checked.zip CHECK_ARCHIVE=/usr/local/tmp/update.zip
+rm -f /userfs/tmp/checked.zip
+# what lies there now is another archive of the same name, whose image does not match its checksum
+mkzip /userfs/tmp/update.zip "$W/new.img" badsum || { bad "18 setup: zip"; return; }
+rc=$(fw /userfs/tmp/update.zip)
+refused 18 'ERROR: (sha256sum of new-9.9.9.img)'
+rm -f /usr/local/.firmwareUpdate.checked
+}
+case18
+
+# 19: a marker for the right file with another checksum: the full pass, and the install as ever
+case19() {
+newdisk rpi3 || return
+rm -f /tmp/.fwinstall-writing
+mkzip /userfs/tmp/update.zip "$W/new.img" || { bad "19 setup: zip"; return; }
+marker_for /userfs/tmp/update.zip "CHECK_SHA256=$(printf '%064d' 0)"
+rc=$(fw /userfs/tmp/update.zip)
+[ "$rc" = 0 ] && grep -q 'OK (sha256sum, streamed)' "$W/run.log" && ok "19 the image is read in full, the update runs" || bad "19 rc $rc: $(log1)"
+root_is "$W/new.img" && [ "$(sum_part "${LOOP}p1")" = "$NEW_BOOT" ] && ok "19 both partitions are the image's" || bad "19 the partitions differ from the image's"
+}
+case19
 
 # An image with a larger rootfs is not a case here: upstream's resize_rootfs rewrites the partition
 # table and formats the new partition at once, and on a loop device without udev the partition's

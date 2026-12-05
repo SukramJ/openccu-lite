@@ -172,18 +172,23 @@ sind: [Empfehlungen](recommendations.de.md#updates).
 
 **1. Prüfen und herunterladen.** „Jetzt prüfen“ fragt die Releases des Update-Kanals ab und zeigt die
 Versionshinweise. „Herunterladen und bereitstellen“ lädt das Release von GitHub und vergleicht es mit seiner
-veröffentlichten SHA-256-Prüfsumme; „Hochladen“ nimmt eine eigene Datei.
+veröffentlichten SHA-256-Prüfsumme; „Hochladen“ nimmt eine eigene Datei. „Herunterladen und installieren“ erledigt den
+Download und die Schritte 2 und 3 in einem Zug: Es fragt einmal, vor dem Download, und startet in die Installation,
+sobald die Datei geprüft ist. Schlägt der Download oder die Prüfung fehl, bleibt es dort mit dem Grund stehen, und
+nichts startet neu.
 
 **2. Vollständig prüfen, solange das System läuft.** Die bereitgestellte Datei wird ganz gelesen, wie das
 Recovery-System sie lesen wird: ob sich das Archiv bis zum Ende lesen lässt, ob jede Datei darin zu ihrer mitgelieferten
 Prüfsumme passt, ob das Image für diese Hardware ist und seine Boot-Partition zu der des Systems passt, und ob genug
-Platz ist. Die Seite zeigt dabei den Fortschritt und danach „Geprüft: Die Datei ist vollständig und passt zu ihren
+Platz ist. Ein Download, der nicht zu seiner veröffentlichten Prüfsumme passt, wird schon vorher abgelehnt, sobald er
+angekommen ist. Die Seite zeigt dabei den Fortschritt und danach „Geprüft: Die Datei ist vollständig und passt zu ihren
 Prüfsummen“ mit der Version im Image. Was das Recovery-System ablehnen würde, wird jetzt abgelehnt: Die Datei wird
 entfernt, nichts startet neu.
 
 **3. Neu starten und installieren.** Die Rückfrage nennt eine ältere oder dieselbe Version ausdrücklich. Wurde die
-Datei seit der Prüfung geändert oder occulited neu gestartet, wird sie vorher noch einmal gelesen. Das System notiert,
-was es nach dem Update erwartet, und startet ins Recovery-System. Per SSH legt `occulited update install` vorher eine
+Datei seit der Prüfung geändert oder occulited neu gestartet, wird sie vorher noch einmal ganz gelesen. Das System
+notiert, was es nach dem Update erwartet, hinterlässt dem Recovery-System einen Vermerk, welche Datei es geprüft hat
+und welche Prüfsumme sie hat, und startet ins Recovery-System. Per SSH legt `occulited update install` vorher eine
 Sicherung auf allen eingeschalteten Sicherungszielen an (`--no-backup` lässt sie aus); auf der Seite *Updates* gibt es
 diesen Schritt nicht, dafür ist die Seite *Sicherung* da.
 
@@ -191,8 +196,12 @@ diesen Schritt nicht, dafür ist die Seite *Sicherung* da.
 und auf Wunsch die Ausgabe der Installation.
 - Ein Release-Archiv (`.zip`) wird **direkt aus dem Archiv** geschrieben, nicht erst entpackt: weniger
   Schreibzugriffe auf die SD-Karte und kaum zusätzlicher Platz. Andere Dateien werden wie bisher erst entpackt.
-- Bevor etwas geschrieben wird, wird das ganze Image einmal gegen seine Prüfsumme gelesen; beim Schreiben wird die
-  Prüfsumme erneut verglichen.
+- Bevor etwas geschrieben wird, berechnet das Recovery-System die Prüfsumme des Archivs. Ist es die, die das laufende
+  System für die in Schritt 2 vollständig geprüfte Datei vermerkt hat, dann ist das Archiv diese Datei, ihr Image ist
+  schon gegen seine Prüfsumme geprüft, und es wird vor dem Schreiben nicht ein zweites Mal durchgelesen. Ohne einen solchen Vermerk, oder wenn er nicht zur Datei passt - ein Upload auf
+  der eigenen Seite des Recovery-Systems, eine geänderte Datei -, wird wie bisher zuerst das ganze Image einmal gegen
+  seine Prüfsumme gelesen.
+- Während das Image geschrieben wird, wird seine Prüfsumme in jedem Fall mit der im Archiv verglichen.
 - Zuerst die Systempartition, danach die Boot-Partition. Das Recovery-System liegt auf der Boot-Partition: Bricht das
   Schreiben der Systempartition ab, ist es noch unverändert da.
 - Das Archiv bleibt auf der Benutzerpartition liegen, bis das neue System gestartet ist.

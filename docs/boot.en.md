@@ -165,25 +165,32 @@ are needed: [recommendations](recommendations.de.md#updates) (German).
 
 **1. Check and download.** "Check now" asks for the releases of the update channel and shows the release notes.
 "Download and stage" downloads the release from GitHub and compares it with its published SHA-256 checksum; "Upload"
-takes a file of your own.
+takes a file of your own. "Download and install" does the download and steps 2 and 3 in one go: it asks once, before
+the download, and reboots into the installation when the file is checked. When the download or the check fails, it
+stops there with the reason, and nothing reboots.
 
 **2. A full check while the system runs.** The staged file is read in full, the way the recovery system will read it:
 whether the archive can be read to its end, whether every file in it matches the checksum it comes with, whether the
-image is for this hardware and its boot partition fits the system's, and whether there is enough room. The page shows
-the progress and then "Checked: the file is complete and matches its checksums" with the version in the image. What the
-recovery system would refuse is refused now: the file is removed, nothing reboots.
+image is for this hardware and its boot partition fits the system's, and whether there is enough room. A download that
+does not match its published checksum is refused before this, as soon as it has arrived. The page shows the progress
+and then "Checked: the file is complete and matches its checksums" with the version in the image. What the recovery
+system would refuse is refused now: the file is removed, nothing reboots.
 
 **3. Reboot and install.** The question names an older or the same version explicitly. When the file changed since
-the check, or occulited was restarted, it is read once more first. The system writes down what it expects after the
-update and reboots into the recovery system. Over SSH, `occulited update install` first writes a backup to every
+the check, or occulited was restarted, it is read once more first, in full. The system writes down what it expects
+after the update, leaves a note for the recovery system that says which file it checked and that file's checksum, and
+reboots into the recovery system. Over SSH, `occulited update install` first writes a backup to every
 enabled backup target (`--no-backup` skips it); the *Updates* page has no such step, the *Backup* page is there for it.
 
 **4. Writing in the recovery system.** A page of the web interface that stays open shows every step with a bar and,
 when asked, the output of the installation.
 - A release archive (`.zip`) is **written straight from the archive**, not unpacked first: fewer writes to the SD card
   and hardly any extra room. Other files are unpacked first as before.
-- Before anything is written, the whole image is read once against its checksum; the checksum is compared again while
-  it is written.
+- Before anything is written, the recovery system computes the archive's checksum. When it is the one the running
+  system noted for the file it checked in full in step 2, the archive is that file, its image has been checked against
+  its checksum already, and the image is not read through a second time before the write. Without such a note, or when it does not fit the file - an upload on the recovery system's own
+  page, a file that changed - the whole image is read once against its checksum first, as before.
+- While the image is written, its checksum is compared with the one in the archive, in every case.
 - The system partition first, the boot partition after it. The recovery system lives on the boot partition: when the
   system partition's write is cut short, it is still there unchanged.
 - The archive stays on the user partition until the new system has started.

@@ -440,10 +440,14 @@ on the system can report a value in an interface's name. An addon's own interfac
   release's **published SHA-256** before it is staged; a sum that cannot be read fails the download, and a release
   without a sum file is staged with a warning that it is not verified. The file's kind
   is read from its content, the space it needs is checked at staging and again at install, and the staged file is
-  read in full before the reboot: every member to its end, the checksums in the archive, the image's platform against
-  this hardware. The recovery system checks kind, board and space once more, compares a release's image with the
-  archive's checksum before and while it writes, and after a write that did not finish tries once more and then
-  waits instead of starting a half-written system. The Status page watches the system come back, a boot that does
+  read in full before the reboot: every member to its end, the checksums in the archive - the image's included -, the
+  image's platform against this hardware. When the install is started, the system leaves a note for the recovery
+  system: the file it checked and that file's SHA-256. The recovery system checks kind, board and space once more and
+  computes the archive's SHA-256 itself. When it is the noted one, the archive is the file that was checked in full,
+  and the recovery does not read the whole image against the archive's checksum a second time before it writes; in
+  every other case it does. While it writes, it
+  compares the image with the archive's checksum in every case, and after a write that did not finish it tries once
+  more and then waits instead of starting a half-written system. The Status page watches the system come back, a boot that does
   not complete falls back to the previous system, and three minutes after the first start the Updates page says
   whether the update succeeded.
 - **Not signed.** The sum comes from the same place as the file, so it proves the download is whole, not who made it
