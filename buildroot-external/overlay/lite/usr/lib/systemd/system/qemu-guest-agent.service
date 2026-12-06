@@ -15,6 +15,12 @@ Type=simple
 ExecStart=/usr/bin/qemu-ga --fsfreeze-hook -m virtio-serial -p /dev/virtio-ports/org.qemu.guest_agent.0
 Restart=on-failure
 RestartSec=5
+# qemu-ga (11.1.x) spun a core and never acted on SIGTERM once a host client had hung up before
+# reading its answer (Proxmox connects per command); board/lite/patches/qemu-guest-agent fixes that, and
+# a stop now takes well under a second. The backstop for what is left (a host side that stays
+# connected but reads nothing): SIGKILL after 15 s instead of 90. qemu-ga ignores SIGTERM on purpose
+# while it holds the file systems frozen; the default timeout ended such a stop the same way.
+TimeoutStopSec=15s
 LogFilterPatterns=~^info: guest-ping called$
 
 [Install]

@@ -1,0 +1,122 @@
+qga: do not spin on a virtio-serial port whose host side hung up
+
+A client that sends a command and closes its end of the channel before it
+reads the answer (Proxmox connects per command) leaves qemu-ga with a
+response it cannot write: a Linux virtio-serial port answers every write
+with EAGAIN while its host side is not connected, and polls POLLHUP
+without POLLOUT.
+
+ga_channel_write_all() retried such a write at once, forever: a whole
+CPU, inside one dispatch of the main loop, so the g_main_loop_quit() of
+the SIGTERM/SIGINT handler was never reached. And because the client
+GIOChannel was buffered, the part of the response it had taken stayed
+behind: it reached the next client in front of that client's own answer,
+and at exit g_io_channel_shutdown(flush=TRUE) set the fd blocking and
+flushed it - a write that sleeps until a host connects again, so the
+agent could not be stopped even when it was not spinning.
+
+- on EAGAIN, poll() the fd for POLLOUT; on POLLHUP/POLLERR without
+  POLLOUT the peer is gone and the rest of the response is dropped (the
+  next client resynchronises with guest-sync(-delimited) anyway);
+- make the client channel unbuffered (the encoding is already NULL), so
+  nothing stays behind and nothing is flushed at exit.
+
+Measured in a q35 guest under QEMU/KVM, the host side a
+`-chardev socket,server=on,wait=off`: after one client hung up before its
+answer, qemu-ga used 1000 ticks in 10 s and `systemctl stop` ran into the
+90 s stop timeout; with this patch 4 ticks, 30 of 30 following pings
+answered correctly, the stop 108 ms.
+
+Upstream: not yet submitted (qga/channel-posix.c is unchanged on QEMU
+master as of 2026-12-06)
+
+--- a/qga/channel-posix.c
++++ b/qga/channel-posix.c
+@@ -1,6 +1,7 @@
+ #include "qemu/osdep.h"
+ #include "qemu/cutils.h"
+ #include <termios.h>
++#include <poll.h>
+ #include "qapi/error.h"
+ #include "qemu/sockets.h"
+ #include "channel.h"
+@@ -119,6 +120,15 @@
+         g_error_free(err);
+         return -1;
+     }
++    /*
++     * Unbuffered: what a write could not hand to the fd must not stay
++     * behind in the channel. A response dropped because the host side is
++     * gone would otherwise reach the next client in front of its own
++     * answer, and g_io_channel_shutdown() would flush it at exit with the
++     * fd set to blocking - on a virtio-serial port without a host that
++     * write never returns and the agent cannot be stopped.
++     */
++    g_io_channel_set_buffered(client_channel, false);
+     g_io_add_watch(client_channel, G_IO_IN | G_IO_HUP,
+                    ga_channel_client_event, c);
+     c->client_channel = client_channel;
+@@ -265,6 +275,38 @@
+     return true;
+ }
+ 
++/*
++ * Wait until the client channel takes more data after a write answered
++ * EAGAIN. A Linux virtio-serial port answers every write with EAGAIN while
++ * its host side is not connected, and polls POLLHUP without POLLOUT until a
++ * host connects again. A response still pending when the host hung up (a
++ * client that sent a command and closed before reading the answer) was
++ * retried at once, forever: a whole CPU, and the main loop was never reached
++ * again, so SIGTERM and SIGINT were never acted on.
++ *
++ * Returns false when the peer is gone and the rest of the response should
++ * be dropped: it was meant for a client that no longer exists, and the next
++ * one resynchronises with guest-sync(-delimited) anyway.
++ */
++static bool ga_channel_wait_writable(GAChannel *c)
++{
++    struct pollfd pfd = {
++        .fd = g_io_channel_unix_get_fd(c->client_channel),
++        .events = POLLOUT,
++    };
++    int ret;
++
++    ret = poll(&pfd, 1, -1);
++    if (ret < 0) {
++        /* a signal: let the caller retry the write */
++        return errno == EINTR;
++    }
++    if (pfd.revents & POLLOUT) {
++        return true;
++    }
++    return !(pfd.revents & (POLLHUP | POLLERR | POLLNVAL));
++}
++
+ GIOStatus ga_channel_write_all(GAChannel *c, const gchar *buf, gsize size)
+ {
+     GError *err = NULL;
+@@ -281,12 +323,22 @@
+         } else if (status != G_IO_STATUS_AGAIN) {
+             g_warning("error writing to channel: %s", err->message);
+             return status;
++        } else if (!ga_channel_wait_writable(c)) {
++            g_warning("host side of the channel is gone, dropping the response");
++            return G_IO_STATUS_ERROR;
+         }
+     }
+ 
+-    do {
++    for (;;) {
+         status = g_io_channel_flush(c->client_channel, &err);
+-    } while (status == G_IO_STATUS_AGAIN);
++        if (status != G_IO_STATUS_AGAIN) {
++            break;
++        }
++        if (!ga_channel_wait_writable(c)) {
++            g_warning("host side of the channel is gone, dropping the response");
++            return G_IO_STATUS_ERROR;
++        }
++    }
+ 
+     if (status != G_IO_STATUS_NORMAL) {
+         g_warning("error flushing channel: %s", err->message);

@@ -169,6 +169,18 @@ for kv in IOSchedulingClass=idle Nice=19 CPUWeight=idle MemoryHigh=256M; do
   fi
 done
 
+# B-378: the guest agent stops at once (the package patch) and within 15 s at worst (the unit)
+if grep -qx 'TimeoutStopSec=15s' "$U/qemu-guest-agent.service"; then
+  ok "qemu-guest-agent.service has TimeoutStopSec=15s"
+else
+  bad "qemu-guest-agent.service needs TimeoutStopSec=15s (B-378: not the 90 s default)"
+fi
+if ls "$HERE"/buildroot-external/board/lite/patches/qemu-guest-agent/0001-qga-do-not-spin-on-a-virtio-serial-port-*.patch >/dev/null 2>&1; then
+  ok "qemu-guest-agent carries the patch against the spin after a host hang-up"
+else
+  bad "buildroot-external/board/lite/patches/qemu-guest-agent/0001-qga-do-not-spin-on-a-virtio-serial-port-*.patch is missing (B-378)"
+fi
+
 # the watchdog is systemd's own: no unit orders against the old one
 never occu-init-host.service occu-watchdog.service
 
