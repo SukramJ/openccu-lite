@@ -59,7 +59,8 @@ detection have been redesigned from the ground up.
   Contributions and pull requests are welcome.
 - **Transparent.** The system shows what it does instead of deciding quietly: firmware updates for HmIP devices are
   deployed only when you want them. Uploads, updates, reboots and restores show their progress and the time left. The
-  Status page gathers the warnings with the way to fix them, the service messages, the load and the state of the
+  Status page gathers the warnings with the way to fix them, the service messages (which can be
+  [suppressed](docs/service-messages.md)), the load and the state of the
   components, and a log viewer shows the journal live, across earlier boots as well. Details:
   [walkthrough](docs/walkthrough/README.md) (German).
 - **Modern.** A newly developed web interface instead of the old CCU WebUI: fast, usable on a phone too, with a
@@ -225,6 +226,8 @@ described in [Addons](docs/addons.md).
 - [Local key mode for HmIP](docs/lokaler-schluesselmodus.md): offline-capable, radio module swaps without eQ-3's key
   server (German)
 - [Certificates](docs/tls-acme.md) (your own or automatically via ACME)
+- [Suppressing service messages](docs/service-messages.md): permanently or until they are gone, and what applications
+  see then
 - [Start, update and recovery](docs/boot.en.md): the system start, editing units, the recovery system, the course of
   an update
 - [Updating from a pipeline](docs/update-pipeline.md): API token, shell script, Ansible playbook, Renovate

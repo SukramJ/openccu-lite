@@ -29,8 +29,8 @@ new installation with an import of the old system's backup is for a new or repla
 
 | Your system | Package | What happens |
 | --- | --- | --- |
-| OpenCCU on an SD card or USB disk (`PRODUCT=rpi3`, `rpi4`) | `openccu-lite-<product>-<version>.zip` | one recovery pass, one reboot, about three minutes |
-| The OpenCCU VM (`PRODUCT=ova`) | `openccu-lite-x86_64-ova-<version>.zip` | the same |
+| OpenCCU on an SD card or USB disk (`PRODUCT=rpi3`, `rpi4`) | `openccu-lite-<product>-<version>.zip` | one recovery pass, one reboot. On a Raspberry Pi 4 about 10 minutes after *Start update* (9 in the lab); a Raspberry Pi 3 writes its card more slowly - plan for 15 minutes or more |
+| The OpenCCU VM (`PRODUCT=ova`) | `openccu-lite-x86_64-ova-<version>.zip` | one recovery pass, one reboot, about two minutes (90 seconds in the lab) |
 | A CCU3, or a card set up from a CCU3 image or CCU3 backup image (`PRODUCT=ccu3`) | `openccu-lite-aarch64-rpi3-<version>-ccu3.tgz` | two recovery passes and two reboots: the second grows the root partition to 2 GB. Plan for about 25 minutes after *Start update*, up to 30-40 minutes on a slower or larger card (see [below](#a-dark-update-on-a-raspberry-pi-3-or-charly)). |
 
 The `.zip` is the wrong package for a CCU3-shaped system; take the `-ccu3.tgz`.

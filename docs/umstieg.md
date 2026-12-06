@@ -22,7 +22,8 @@ die Bilder stammen aus diesen Durchläufen.
 
 **Wie lange es dauert:** Im Labor brauchte das Update auf der CCU3 etwa vier Minuten zum Hochladen und danach
 23 Minuten bis zum ersten Start von openccu-lite, auf der OpenCCU-VM wenige Sekunden zum Hochladen und 90 Sekunden bis
-zum ersten Start. Logic installieren und die Programme übernehmen dauert jeweils wenige Minuten, jede angebundene
+zum ersten Start. OpenCCU auf einem Raspberry Pi 4 brauchte etwa 9 Minuten bis zum ersten Start; ein Raspberry Pi 3
+schreibt seine Karte langsamer, dort mit 15 Minuten oder mehr rechnen. Logic installieren und die Programme übernehmen dauert jeweils wenige Minuten, jede angebundene
 Software ebenso.
 
 ## 1. Vorbereiten (am alten System)

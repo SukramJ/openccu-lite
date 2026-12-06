@@ -62,7 +62,8 @@ Funkmodulerkennung wurden von Grund auf neu gestaltet.
   Lizenz (HMSL). Beiträge und Pull Requests sind willkommen.
 - **Transparent.** Das System zeigt, was es tut, statt still zu entscheiden: Firmware-Updates für HmIP-Geräte
   werden nur bereitgestellt, wenn man es will. Uploads, Updates, Neustarts und Wiederherstellungen zeigen Fortschritt
-  und Restzeit. Die Statusseite sammelt Warnungen mit dem Weg zur Abhilfe, Servicemeldungen, Auslastung und den
+  und Restzeit. Die Statusseite sammelt Warnungen mit dem Weg zur Abhilfe, Servicemeldungen (auch
+  [unterdrückbar](docs/service-messages.de.md)), Auslastung und den
   Zustand der Komponenten, und ein Log-Viewer zeigt das Journal live, auch über frühere Boots. Details:
   [Rundgang](docs/walkthrough/README.md).
 - **Zeitgemäß.** Eine neu entwickelte Weboberfläche statt der alten CCU-WebUI: schnell, auch auf dem Handy bedienbar, mit
@@ -231,6 +232,8 @@ anpassen lässt, steht unter [Addons](docs/addons.md).
 - [Lokaler Schlüsselmodus für HmIP](docs/lokaler-schluesselmodus.md): offlinefähig, Funkmodultausch ohne den
   Schlüsselserver von eQ-3
 - [Zertifikate](docs/tls-acme.md) (eigene oder automatisch per ACME)
+- [Servicemeldungen unterdrücken](docs/service-messages.de.md): dauerhaft oder bis sie verschwinden, und was Anwendungen
+  dann sehen
 - [Start, Update und Recovery](docs/boot.md): der Systemstart, Units bearbeiten, das Recovery-System, der Ablauf eines
   Updates
 - [Updates aus einer Pipeline](docs/update-pipeline.de.md): API-Token, Shell-Script, Ansible-Playbook, Renovate

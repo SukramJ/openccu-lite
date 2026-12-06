@@ -179,7 +179,7 @@ Logic und löst ihre Programme aus, eine Änderung in Logic kommt sofort im ioBr
 | ReGa-Scripts (HM-Script) | ioBroker-Scripts (JavaScript- oder Blockly-Adapter) oder Node-RED (auf dem System als [RedMatic](https://github.com/rdmtc/RedMatic) oder im ioBroker); Logic übernimmt ein Programm mit Script als inaktives Programm |
 | Favoriten | werden nicht übernommen; die eigenen Ansichten der Visualisierung |
 | CUxD-Geräte | kein Ersatz auf openccu-lite; ihre Aufgabe übernehmen eigene ioBroker-Adapter |
-| die Servicemeldungen der CCU (UNREACH, LOWBAT, CONFIG_PENDING) | die Datenpunkte auf Kanal 0 jedes Geräts, wie bisher |
+| die Servicemeldungen der CCU (UNREACH, LOWBAT, CONFIG_PENDING) | die Datenpunkte auf Kanal 0 jedes Geräts, wie bisher; eine auf der Statusseite [unterdrückte](service-messages.de.md) Meldung liest sich als erledigt |
 
 [porting-from-rega.md](porting-from-rega.md) (englisch) ordnet den Aufrufen der ReGa ihren Ersatz auf openccu-lite zu,
 für Scripts, die direkt mit der CCU sprachen.

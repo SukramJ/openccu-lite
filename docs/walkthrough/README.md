@@ -82,7 +82,9 @@ behebt, und mit der Möglichkeit, sie für eine Weile stummzuschalten.
 
 - **Servicemeldungen** der Geräte, nach Art zusammengefasst: gestörte Kommunikation, schwache Batterie und Ähnliches.
   „Alle anzeigen“ klappt die Liste auf, mit Bild und Name des Geräts, Raum, Schnittstelle und seit wann; Meldungen,
-  die sich bestätigen lassen, bestätigt ein Klick, auch alle auf einmal.
+  die sich bestätigen lassen, bestätigt ein Klick, auch alle auf einmal. Eine Meldung, die bleiben darf, lässt sich
+  unterdrücken, dauerhaft oder bis sie von selbst verschwindet; „Unterdrückt“ zeigt und hebt das wieder auf
+  ([Servicemeldungen unterdrücken](../service-messages.de.md)).
 - **Auslastung:** Arbeitsspeicher und Last mit ihrem Verlauf über eine Stunde, sechs oder 24 Stunden; auf einem
   Raspberry Pi die **Temperatur** des Prozessors mit seinem Takt und ob seit dem Start Unterspannung oder eine
   Drosselung auftrat (mit Zeitpunkt und Dauer im Verlauf), auf einem System mit USB-SSD auch deren Temperatur; jeder

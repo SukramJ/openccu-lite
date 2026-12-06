@@ -29,8 +29,8 @@ SD-Karte. Eine Neuinstallation mit dem Import der Sicherung des alten Systems is
 
 | Ihr System | Paket | Was passiert |
 | --- | --- | --- |
-| OpenCCU auf SD-Karte oder USB-Datenträger (`PRODUCT=rpi3`, `rpi4`) | `openccu-lite-<produkt>-<version>.zip` | ein Recovery-Durchlauf, ein Neustart, etwa drei Minuten |
-| Die OpenCCU-VM (`PRODUCT=ova`) | `openccu-lite-x86_64-ova-<version>.zip` | dasselbe |
+| OpenCCU auf SD-Karte oder USB-Datenträger (`PRODUCT=rpi3`, `rpi4`) | `openccu-lite-<produkt>-<version>.zip` | ein Recovery-Durchlauf, ein Neustart. Auf einem Raspberry Pi 4 etwa 10 Minuten ab dem Start des Updates (im Labor 9); ein Raspberry Pi 3 schreibt seine Karte langsamer - mit 15 Minuten oder mehr rechnen |
+| Die OpenCCU-VM (`PRODUCT=ova`) | `openccu-lite-x86_64-ova-<version>.zip` | ein Recovery-Durchlauf, ein Neustart, etwa zwei Minuten (im Labor 90 Sekunden) |
 | Eine CCU3 oder eine Karte aus einem CCU3-Image oder CCU3-Backup-Image (`PRODUCT=ccu3`) | `openccu-lite-aarch64-rpi3-<version>-ccu3.tgz` | zwei Recovery-Durchläufe und zwei Neustarts: der zweite vergrößert die Root-Partition auf 2 GB. Mit etwa 25 Minuten ab dem Start des Updates rechnen, auf einer langsameren oder größeren Karte bis zu 30-40 Minuten (siehe [unten](#ein-dunkles-update-auf-einem-raspberry-pi-3-oder-charly)). |
 
 Die `.zip` ist für ein System mit CCU3-Layout das falsche Paket; dort die `-ccu3.tgz` nehmen.

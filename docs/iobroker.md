@@ -166,7 +166,7 @@ programs, a change in Logic arrives in ioBroker at once. With screenshots (Germa
 | ReGa scripts (HM-Script) | ioBroker scripts (the JavaScript or Blockly adapter), or Node-RED (on the system as [RedMatic](https://github.com/rdmtc/RedMatic), or in ioBroker); Logic takes a program with a script over as an inactive program |
 | favourites | not carried over; your visualisation's own views |
 | CUxD devices | no replacement on openccu-lite; their task goes to ioBroker adapters of their own |
-| the CCU's service messages (UNREACH, LOWBAT, CONFIG_PENDING) | the datapoints on channel 0 of each device, as before |
+| the CCU's service messages (UNREACH, LOWBAT, CONFIG_PENDING) | the datapoints on channel 0 of each device, as before; a message [suppressed](service-messages.md) on the Status page reads as cleared |
 
 [porting-from-rega.md](porting-from-rega.md) maps the ReGa's calls to what replaces them on openccu-lite, for scripts
 that talked to the CCU directly.
