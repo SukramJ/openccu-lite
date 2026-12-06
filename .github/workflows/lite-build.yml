@@ -21,7 +21,7 @@ jobs:
     if: github.server_url != 'https://github.com'
     # the CI runner (label ci), not the build host: the check no longer waits behind an image build
     runs-on: ci
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Host sanity
@@ -329,6 +329,12 @@ jobs:
       - name: The recovery's action CGIs refuse GET and cross-site POSTs and run one at a time
         # B-375, upstream's test of OpenCCU #4780 on openccu-lite's paths
         run: python3 scripts/testcases/build/test_recovery_actions.py -v
+      - name: The dwc_otg bounce buffers of the Raspberry Pi kernel patch, under AddressSanitizer
+        # B-389, upstream's test of OpenCCU #4865 (board/rpi5/patches/linux/0006-…); skipped without a C compiler
+        run: python3 scripts/testcases/build/test_dwc_otg_bounce.py -v
+      - name: Every product, multilib32 and recovery configuration selects exactly one architecture
+        # upstream's test of OpenCCU #4860: buildroot's default architecture changes between releases
+        run: python3 scripts/testcases/build/test_explicit_arch.py -v
       - name: A POST without a body reaches the API and the addons
         # every lite product takes board/lite/patches, and lighttpd of the pinned version, built in an
         # Alpine container (docker, the network): 411 as released, and with the lite patch the bodiless
@@ -339,6 +345,12 @@ jobs:
         env:
           BR2_DL_DIR: /mnt/download
         run: make x86_64-ova-check BR2_DL_DIR="$BR2_DL_DIR"
+      - name: Every package patch of the lite products applies (download, extract, patch; nothing compiled)
+        # upstream's check-patches.sh of OpenCCU #4850 for x86_64-ova, aarch64-rpi4 and aarch64-rpi3: a buildroot or
+        # package bump that a patch no longer fits fails here, not in an image build; about 9 minutes with the cache warm
+        env:
+          BR2_DL_DIR: /mnt/download
+        run: sh scripts/lite-check-patches.sh
 
   build:
     # Manual only: a full image build is hours, and it should not race a push.

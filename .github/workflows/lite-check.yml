@@ -2,7 +2,8 @@
 # request. lite-only file, never part of an upstream PR.
 #
 # The shell tests of scripts/testcases run against stand-ins and need no build tree, so they run
-# on ubuntu-latest. The image build, its guards and the boot test run on the project's own build host
+# on ubuntu-latest; the last step downloads and patches the packages that carry patches (nothing is
+# compiled). The image build, its guards and the boot test run on the project's own build host
 # (lite-build.yml there, which is skipped on GitHub). No secrets, read-only: a pull request from a
 # fork runs this as it is.
 name: lite-check
@@ -24,13 +25,13 @@ jobs:
   check:
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq rsync openssl python3 shellcheck tcl > /dev/null
+          sudo apt-get install -y -qq rsync openssl python3 shellcheck tcl build-essential bc cpio file unzip wget > /dev/null
       - name: No roadmap ids in the lite overlays
         run: |
           sh scripts/testcases/lite-id-guard-test.sh
@@ -194,9 +195,18 @@ jobs:
       - name: The recovery's action CGIs refuse GET and cross-site POSTs and run one at a time
         # B-375, upstream's test of OpenCCU #4780 on openccu-lite's paths
         run: python3 scripts/testcases/build/test_recovery_actions.py -v
+      - name: The dwc_otg bounce buffers of the Raspberry Pi kernel patch, under AddressSanitizer
+        # B-389, upstream's test of OpenCCU #4865 (board/rpi5/patches/linux/0006-…); skipped without a C compiler
+        run: python3 scripts/testcases/build/test_dwc_otg_bounce.py -v
+      - name: Every product, multilib32 and recovery configuration selects exactly one architecture
+        # upstream's test of OpenCCU #4860: buildroot's default architecture changes between releases
+        run: python3 scripts/testcases/build/test_explicit_arch.py -v
       - name: The update packages' EULA carries openccu-lite's preamble
         run: sh scripts/testcases/lite-eula-test.sh
       - name: The daily upstream version check decides as its rule says (offline, fixtures)
         run: sh scripts/testcases/lite-upstream-versions-test.sh
       - name: The daily CVE report finds what its rule says (offline, fixtures)
         run: sh scripts/testcases/lite-cve-scan-test.sh
+      - name: Every package patch of the lite products applies (download, extract, patch; nothing compiled)
+        # upstream's check-patches.sh of OpenCCU #4850 for x86_64-ova, aarch64-rpi4 and aarch64-rpi3
+        run: sh scripts/lite-check-patches.sh
