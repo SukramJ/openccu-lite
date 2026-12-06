@@ -138,10 +138,8 @@ base_run no_script
 base_run not_exec
 [ "$code" = 104 ] && [ -z "$left" ] && ok "update_script not executable (104): nothing left" || fail "update_script not executable: exit $code, left '$left'"
 base_run bad_sum
-case "$code" in
-  105|106) [ -z "$left" ] && ok "a wrong checksum ($code): nothing left" || fail "a wrong checksum: left '$left'" ;;
-  *) fail "a wrong checksum: exit $code, left '$left'" ;;
-esac
+# a checksum mismatch is 106 (upstream #4824: the verification's own code is kept, not replaced by 105)
+[ "$code" = 106 ] && [ -z "$left" ] && ok "a wrong checksum (106): nothing left" || fail "a wrong checksum: exit $code (106 expected), left '$left'"
 base_run junk
 # a broken archive (102): the unpack directory goes, the archive stays where the caller put it, as in the base
 [ "$code" = 102 ] && [ "$left" = new_addon.tar.gz ] && ok "a broken archive (102): only the archive is left" || fail "a broken archive: exit $code, left '$left'"
