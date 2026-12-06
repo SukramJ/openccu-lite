@@ -173,8 +173,13 @@ else
     ok "  rpi-firmware.hash: the new line in, the unnamed old one out" || fail "  rpi-firmware.hash: $(delta $FH)"
 fi
 
-# the VM kernel: the newest 6.18.y of sha256sums.asc without an argument
-setup; rm -f "$T/www/${VURL#https://}/linux-$NEWV.tar.xz.count"
+# the VM kernel: the newest 6.18.y of sha256sums.asc without an argument; an upstream config on
+# the same version keeps the old line (upstream's ova.config is pinned to it here, as the real tree
+# need not be: x86_64-ova may be ahead of upstream's configs)
+setup
+sed -i "s|^$VVAR=.*|$VVAR=\"$V\"|" "$R/buildroot-external/configs/ova.config"
+cp "$R/buildroot-external/configs/ova.config" "$T/orig/configs/ova.config"
+rm -f "$T/www/${VURL#https://}/linux-$NEWV.tar.xz.count"
 run update-kernel-upstream.sh
 [ "$(downloads "$VURL/linux-$NEWV.tar.xz")" = 1 ] && ok "update-kernel-upstream.sh downloads the archive once, against sha256sums.asc" ||
   fail "update-kernel-upstream.sh downloaded the archive $(downloads "$VURL/linux-$NEWV.tar.xz") times"
@@ -185,6 +190,16 @@ want="configs/x86_64-ova.config $HH $LH "
 +$VVAR=\"$NEWV\"" ] && ok "  x86_64-ova: $V -> $NEWV, only that line" || fail "  x86_64-ova: $(delta configs/x86_64-ova.config)"
 [ "$(delta $LH)" = "+sha256  $SN  linux-$NEWV.tar.xz" ] &&
   ok "  linux.hash: kernel.org's hash added, the old line kept (upstream's configs name $V)" || fail "  linux.hash: $(delta $LH)"
+# ... and goes when no config names it
+setup
+for c in "$R"/buildroot-external/configs/*.config; do
+  case "$c" in */x86_64-ova.config) ;; *) sed -i "/^$VVAR=\"$V\"\$/d" "$c" ;; esac
+done
+rm -rf "$T/orig" && cp -r "$R/buildroot-external" "$T/orig"
+run update-kernel-upstream.sh
+[ $rc = 0 ] && [ "$(delta $LH | sort)" = "$(printf '%s\n' "+sha256  $SN  linux-$NEWV.tar.xz" \
+  "$(grep "  linux-$V\.tar\.xz\$" "$T/orig/$LH" | sed 's/^/-/')" | sort)" ] &&
+  ok "  linux.hash: the old line goes when no config names $V" || { fail "  linux.hash: $(delta $LH)"; echo "$out"; }
 
 # 4. refused, nothing changed
 setup
