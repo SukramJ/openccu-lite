@@ -4,4 +4,4 @@ sha256  aa9639372555d45bf15b818ae303075ce0c27874a11e1276e48f120718bcb912  licens
 sha256  edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6  licenses/gpl-2.0.txt
 sha256  20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95  licenses/lgpl-2.1.txt
 # GitHub's archive of openccu-lite/OpenCCU-Base at the pinned tag (tasks 348, 352; the branch lite)
-sha256  fb634106dc8300c6adbcdd4785bfbe5ea28ea7f943b931f33ca640ab69c238db  openccu-base-v2.2.0-rc.1.tar.gz
+sha256  24ada2ce3cea99a69152c1cde25928d506e9560f75a9a736fc405aa5c46e521e  openccu-base-v2.2.0-rc.2.tar.gz
