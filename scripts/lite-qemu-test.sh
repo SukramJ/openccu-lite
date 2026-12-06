@@ -75,6 +75,11 @@
 # and occulited's journal lines about the outside, nothing else. It replaces the runner's
 # hand-made copy of this script (dev29b-qemu-fresh.sh), which exited before the cleanup.
 set -u
+# --http-only (or LITE_QEMU_HTTP_ONLY=1): boot an image without its rootfs.ext4 and check only that it
+# answers HTTP (B-387). Without it a missing rootfs.ext4 is refused: the run would skip every check
+# but the HTTP one and still say OK, which is easy to miss when testing a released .img.
+HTTP_ONLY=${LITE_QEMU_HTTP_ONLY:-0}
+[ "${1:-}" = --http-only ] && { HTTP_ONLY=1; shift; }
 IMG=${1:?disk image}
 PORT=${2:-8090}
 say() { printf '%s %s\n' "$(date +%T)" "$*"; }
@@ -107,7 +112,18 @@ if [ -f "$ROOTFS" ] && [ -z "$DEBUGFS" ]; then
   say "      Without it this test checks only that the image answers HTTP, and says OK anyway."
   exit 1
 fi
+if [ ! -f "$ROOTFS" ] && [ "$HTTP_ONLY" != 1 ]; then
+  say "FAIL: no $ROOTFS next to the image. Without it only the HTTP check runs (no /VERSION, no"
+  say "      kernel from the rootfs, no service, journal, addon, reboot or update checks)."
+  say "      Put the image's rootfs partition there (partition 2: dd skip=<its start> count=<its size>),"
+  say "      or pass --http-only (LITE_QEMU_HTTP_ONLY=1) to run the HTTP check alone."
+  exit 1
+fi
 [ -f "$ROOTFS" ] && [ -n "$DEBUGFS" ] || ROOTFS=
+if [ -z "$ROOTFS" ]; then
+  say "HTTP ONLY: no rootfs.ext4 - the systemd checks, the reboot, the addons and the updates are skipped;"
+  say "           an OK below means only that the image boots and answers HTTP."
+fi
 if [ -n "$ROOTFS" ]; then
   say "/VERSION in the image:"; "$DEBUGFS" -R 'cat /VERSION' "$ROOTFS" 2>/dev/null | sed 's/^/  | /'
 fi

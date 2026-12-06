@@ -33,6 +33,10 @@ ACTIONS = ("admin_password_reset", "check_storage", "clone_system", "create_back
 SIMPLE_REBOOT_ACTIONS = ("admin_password_reset", "network_reset", "normal_boot",
                          "safemode_boot")
 HOST = "192.168.1.10"
+# The upper bound for a script under test. On a loaded CI runner a failing firmware update has
+# taken longer than 20 s; a test only waits this long when something hangs, so a generous bound
+# costs nothing when it passes. RECOVERY_TEST_TIMEOUT overrides it.
+TIMEOUT = float(os.environ.get("RECOVERY_TEST_TIMEOUT", "120"))
 
 
 class RecoveryActionsTest(unittest.TestCase):
@@ -72,7 +76,7 @@ class RecoveryActionsTest(unittest.TestCase):
     def run_cgi(self, name, **env):
         script = self.localize((CGI_DIR / f"{name}.cgi").read_text(), f"{name}.cgi")
         return subprocess.run(["bash", str(script)], env=dict(self.env, **env),
-                              capture_output=True, text=True, timeout=10,
+                              capture_output=True, text=True, timeout=TIMEOUT,
                               stdin=subprocess.DEVNULL)
 
     def check_request(self, **env):
@@ -162,13 +166,12 @@ class RecoveryActionsTest(unittest.TestCase):
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 start_new_session=True)
         try:
-            for _ in range(50):
-                if self.lock.is_dir():
-                    break
+            deadline = time.monotonic() + TIMEOUT
+            while not self.lock.is_dir() and time.monotonic() < deadline:
                 time.sleep(0.05)
             self.assertTrue(self.lock.is_dir())
             proc.send_signal(signal.SIGTERM)
-            proc.wait(timeout=10)
+            proc.wait(timeout=TIMEOUT)
         finally:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -196,7 +199,7 @@ class RecoveryActionsTest(unittest.TestCase):
         script.write_text(f'. "{lib}"\nrecovery_cgi_begin\necho survived >>"$CALL_LOG"\n')
         self.signal_while_claiming_lock()
         result = subprocess.run(["busybox", "sh", str(script)], env=self.env,
-                                capture_output=True, text=True, timeout=10)
+                                capture_output=True, text=True, timeout=TIMEOUT)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(self.log.read_text(), "")
         self.assertFalse(self.lock.exists())
@@ -231,7 +234,7 @@ class RecoveryActionsTest(unittest.TestCase):
                    "Content-Type: application/octet-stream\r\n\r\n")
         body = (headers + "firmware-data\r\n--boundary--\r\n").encode()
         return subprocess.run(["bash", str(script)], input=body, capture_output=True,
-                              timeout=20, env=dict(self.env, CONTENT_LENGTH=str(len(body))))
+                              timeout=TIMEOUT, env=dict(self.env, CONTENT_LENGTH=str(len(body))))
 
     def test_firmware_update_holds_lock_from_upload_until_reboot(self):
         result = self.run_firmware_update(0)
@@ -269,7 +272,7 @@ class RecoveryActionsTest(unittest.TestCase):
     def run_fwinstall(self, *args, **env):
         script = self.localize(FWINSTALL.read_text(), "fwinstall.sh")
         return subprocess.run(["bash", str(script), *args], env=dict(self.env, **env),
-                              capture_output=True, text=True, timeout=10)
+                              capture_output=True, text=True, timeout=TIMEOUT)
 
     def test_fwinstall_refuses_while_another_action_runs(self):
         self.lock.mkdir()
@@ -330,7 +333,7 @@ class RecoveryActionsTest(unittest.TestCase):
         script.write_text(script.read_text().replace("/etc/init.d/S90AutoUpdate", str(self.root / "bin/S90AutoUpdate")))
         return subprocess.run(["bash", str(script)],
                               env=dict(self.env, WAIT_FILE=str(self.root / "tmp/.recoveryWaiting"), **env),
-                              capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+                              capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
 
     def test_install_again(self):
         waiting = self.root / "tmp/.recoveryWaiting"
@@ -356,9 +359,8 @@ class RecoveryActionsTest(unittest.TestCase):
         # waiting: one more attempt, the page refreshes to the recovery's start page
         result = self.run_install_again()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        for _ in range(40):
-            if "S90AutoUpdate again" in self.log.read_text():
-                break
+        deadline = time.monotonic() + TIMEOUT
+        while "S90AutoUpdate again" not in self.log.read_text() and time.monotonic() < deadline:
             time.sleep(0.05)
         self.assertIn("S90AutoUpdate again", self.log.read_text())
         self.assertIn('url=/"', result.stdout)

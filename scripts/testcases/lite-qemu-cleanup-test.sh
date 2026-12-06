@@ -44,11 +44,25 @@ leftover() { # what is left in the work dir's parent besides serial logs
 run() { # <stub> [timeout]: runs the script in the foreground; $rc, $out, $took
   rm -rf "$T/work" "$T/qemu.pid"
   t0=$(date +%s)
-  out=$(PATH="$T/bin:$PATH" QEMU_STUB="$1" LITE_QEMU_WORKDIR="$T/work" LITE_QEMU_ADDONS="" \
+  out=$(PATH="$T/bin:$PATH" QEMU_STUB="$1" LITE_QEMU_WORKDIR="$T/work" LITE_QEMU_ADDONS="" LITE_QEMU_HTTP_ONLY=1 \
     timeout "${2:-120}" bash "$S" "$T/img/disk.img" 18099 2>&1)
   rc=$?
   took=$(( $(date +%s) - t0 ))
 }
+
+# B-387: no rootfs.ext4 and no --http-only: refused before QEMU starts, and said why
+rm -rf "$T/work" "$T/qemu.pid"
+out=$(PATH="$T/bin:$PATH" QEMU_STUB=300 LITE_QEMU_WORKDIR="$T/work" LITE_QEMU_ADDONS="" \
+  timeout 60 bash "$S" "$T/img/disk.img" 18099 2>&1); rc=$?
+[ "$rc" = 1 ] && ok "no rootfs.ext4, no --http-only: rc 1" || bad "no rootfs.ext4, no --http-only: rc $rc: $out"
+printf '%s\n' "$out" | grep -q 'FAIL: no .*rootfs.ext4' && ok "and it names the missing rootfs.ext4" || bad "no 'FAIL: no rootfs.ext4' in: $out"
+[ ! -s "$T/qemu.pid" ] && ok "and QEMU was not started" || { bad "QEMU was started"; kill "$(cat "$T/qemu.pid")" 2>/dev/null; }
+# --http-only: it goes on (to the stub's failure), and says loudly what is skipped
+rm -rf "$T/work" "$T/qemu.pid"
+out=$(PATH="$T/bin:$PATH" QEMU_STUB=fail LITE_QEMU_WORKDIR="$T/work" LITE_QEMU_ADDONS="" \
+  timeout 60 bash "$S" --http-only "$T/img/disk.img" 18099 2>&1); rc=$?
+printf '%s\n' "$out" | grep -q 'HTTP ONLY: no rootfs.ext4' && ok "--http-only: it says which checks are skipped" || bad "no 'HTTP ONLY' notice in: $out"
+printf '%s\n' "$out" | grep -q 'qemu failed to start' && ok "--http-only: and it goes on to boot" || bad "--http-only did not go on to boot: $out"
 
 run fail
 [ "$rc" = 1 ] && ok "QEMU that fails to start: rc 1" || bad "QEMU that fails to start: rc $rc: $out"
@@ -64,7 +78,7 @@ printf '%s\n' "$out" | grep -q "QEMU's process (pid [0-9]*) is gone" && ok "and 
 
 # terminated while QEMU runs: start in the background, wait for the stub's pid, TERM the script
 rm -rf "$T/work" "$T/qemu.pid"
-PATH="$T/bin:$PATH" QEMU_STUB=300 LITE_QEMU_WORKDIR="$T/work" LITE_QEMU_ADDONS="" \
+PATH="$T/bin:$PATH" QEMU_STUB=300 LITE_QEMU_WORKDIR="$T/work" LITE_QEMU_ADDONS="" LITE_QEMU_HTTP_ONLY=1 \
   bash "$S" "$T/img/disk.img" 18099 >"$T/term.log" 2>&1 &
 SP=$!
 for _ in $(seq 1 50); do [ -s "$T/qemu.pid" ] && break; sleep 0.2; done
