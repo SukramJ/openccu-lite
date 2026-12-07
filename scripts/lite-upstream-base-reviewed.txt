@@ -1,0 +1,10 @@
+# openccu-lite: OpenCCU/OpenCCU-Base commits an upstream review found not needed (verdict "skip").
+# scripts/lite-upstream-versions.py reads this list: a listed commit above lite's line is shown as
+# "reviewed, not needed" with its reason, never as a finding, and is not counted as missing in either
+# OpenCCU-Base row. A listed commit that a merge has taken since is harmless and may stay.
+#
+# One line per commit: <full sha> skip <reason, English> | <reason, German>
+# The full sha comes from git rev-parse, never typed. A malformed line, a doubled sha or a sha that is not a
+# commit of OpenCCU/OpenCCU-Base fails the check. lite-only file, never part of an upstream PR.
+713f0116a39a0450030b8a374718cbcd8b45c909 skip JP-HB homebrew device descriptions: openccu-lite ships them with the lite-addon-homebrew addon, not in the image; the rest is WebUI | JP-HB-Homebrew-Gerätebeschreibungen: openccu-lite liefert sie mit dem Addon lite-addon-homebrew, nicht im Image; der Rest ist WebUI
+3901a49a1e1bed26376eca3b315185c689c71a42 skip CI of OpenCCU-Base (changelog links), not part of the image | CI von OpenCCU-Base (Changelog-Links), nicht Teil des Images

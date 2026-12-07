@@ -88,6 +88,16 @@
 #                         never "current". lite's commits above the line are listed for it as well. An
 #                         unreadable compare is a failed check. In the master row such a column's cell
 #                         says "not measured exactly" instead of the check mark.
+#                         The reviewed list (BASE_REVIEWED, read from the --root checkout's working tree,
+#                         not at the release tag: a review is about the upstream commit, not a release):
+#                         upstream commits an upstream review found not needed (verdict "skip"). One line
+#                         each, "<full sha> skip <reason, English> | <reason, German>"; # and blank lines
+#                         are ignored. A listed commit above the line is a note "reviewed, not needed" with
+#                         its reason in either row, never a finding, and not counted as missing (in the
+#                         master row not among main's counted commits either). A listed commit no longer
+#                         above the line (taken by a merge) is harmless; one GitHub does not know as a
+#                         commit of BASE_UP, a malformed line or a doubled sha is a failed check (exit 4),
+#                         so a typo cannot hide a commit.
 #   piVCCU drivers        GENERIC_RAW_UART_VERSION of package/generic_raw_uart, the tag of our fork
 #                         openccu-lite/piVCCU (openccu-lite tags it with each release, so a release column's
 #                         pin is the fork's tag of that name), compared with the default branch of
@@ -134,7 +144,8 @@
 #     range), zulu-eol.json, base-report.json, pivccu-tags.txt (our fork's tags, git ls-remote output),
 #     pivccu-head.txt (alexreinert/piVCCU, git ls-remote --symref HEAD), pivccu-compare-<ref>.json,
 #     pivccu-kernel.json (the upstream commits touching kernel/), base-compare-<pin>-<commit>.json (the fork's
-#     OpenCCU-Base pin of a release off lite's line against OpenCCU's build, both shortened to 10 characters)
+#     OpenCCU-Base pin of a release off lite's line against OpenCCU's build, both shortened to 10 characters),
+#     base-commit-<sha, 10 characters>.json (GitHub's commit of a reviewed-list entry no longer above the line)
 #   --today YYYY-MM-DD the date the EOL warning counts from (the tests; default today, UTC)
 import argparse
 import datetime
@@ -146,6 +157,7 @@ import re
 import struct
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 import zlib
 
@@ -179,6 +191,8 @@ AZUL_ARCHES = ["aarch64", "x64"]   # the architectures java-azul.mk downloads (l
 BASE_REPORT = "https://openccu-lite.github.io/OpenCCU-Base/"
 EQ3_BASE = "homematicip/OpenCCU-Base"   # eQ-3's own OpenCCU-Base repository
 BASE_REPORT_STALE_DAYS = 2
+BASE_REVIEWED = "scripts/lite-upstream-base-reviewed.txt"   # upstream commits reviewed as not needed
+BASE_REVIEWED_RE = re.compile(r"^([0-9a-f]{40})\s+skip\s+(\S.*?)\s+\|\s+(\S.*?)\s*$")
 BASE_FORK = "openccu-lite/OpenCCU-Base"   # our fork of it; a release tagged before the move pins the former name
 BASE_FORK_FORMER = ("hobbyquaker/OpenCCU-Base",)
 PIVCCU_FORK = "openccu-lite/piVCCU"
@@ -197,6 +211,10 @@ class PinError(Exception):
 
 class UpstreamError(Exception):
     pass
+
+
+class ReviewedError(Exception):
+    """the reviewed list (BASE_REVIEWED) is malformed or names an unknown commit"""
 
 
 class Upstream:
@@ -1056,6 +1074,63 @@ def base_report(up):
     return d
 
 
+def base_reviewed(root, up, d):
+    """the reviewed list, {upstream sha: (reason en, reason de)}, read from the checkout's working tree (a
+    TreeAt's git_dir), not from a release tag; no file is an empty list. An entry not above the line any more
+    must still be a commit of BASE_UP (GitHub's commits API), else the list fails the check."""
+    if "reviewed" in up.cache:
+        return up.cache["reviewed"]
+    path = os.path.join(root.git_dir if isinstance(root, TreeAt) else root, BASE_REVIEWED)
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        text = ""
+    except OSError as e:
+        raise ReviewedError(str(e)) from e
+    out = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        m = BASE_REVIEWED_RE.match(line)
+        if not m:
+            raise ReviewedError(f"line {n} is not '<full sha> skip <reason en> | <reason de>': {line!r}")
+        if m.group(1) in out:
+            raise ReviewedError(f"line {n}: {m.group(1)[:10]} is listed twice")
+        out[m.group(1)] = (m.group(2), m.group(3))
+    above = {str(c.get("upstream") or "") for c in d["above"]}
+    for sha in out:
+        if sha in above:
+            continue
+        try:
+            c = up.api(f"repos/{BASE_UP}/commits/{sha}", f"base-commit-{sha[:10]}.json")
+        except UpstreamError as e:
+            if isinstance(e.__cause__, urllib.error.HTTPError) and e.__cause__.code in (404, 422):
+                raise ReviewedError(f"{sha[:10]} is no commit of {BASE_UP}") from e
+            raise
+        if not isinstance(c, dict) or c.get("sha") != sha:
+            raise ReviewedError(f"{sha[:10]} is no commit of {BASE_UP}")
+    up.cache["reviewed"] = out
+    return out
+
+
+def base_reviewed_notes(r, skipped, reviewed):
+    """the notes of the listed commits above the line"""
+    for c in skipped:
+        when = str(c.get("date", ""))[:10]
+        en, de = reviewed[c["upstream"]]
+        r.note(f"reviewed, not needed: {when} {c['subject']} - {en}",
+               f"geprüft, nicht benötigt: {when} {c['subject']} - {de}", c["url"])
+
+
+def base_count(missing, skipped):
+    """(en, de) of the count in a row's newest cell"""
+    if not skipped:
+        return f"{len(missing)} commit(s) missing", f"{len(missing)} Commit(s) fehlen"
+    return (f"{len(missing)} commit(s) missing, {len(skipped)} reviewed as not needed",
+            f"{len(missing)} Commit(s) fehlen, {len(skipped)} geprüft als nicht benötigt")
+
+
 def base_row(root, up, key, en, de):
     """a row of the OpenCCU-Base report, its release cell and the build it compares with: (row, report, build)"""
     r = Row(key, en, de, BASE_REPORT)
@@ -1138,20 +1213,23 @@ def check_base_release(root, up):
                            "OpenCCU-Base: im OpenCCU-Release, nicht bei uns")
     if not build.get("commit"):
         raise UpstreamError(f"the OpenCCU-Base report could not resolve {base_build(build)}: not compared")
-    missing = [c for c in d["above"] if c["in_release"]]
-    r.newest = (f"{base_build(build)}: {len(missing)} commit(s) missing",
-                f"{base_build(build)}: {len(missing)} Commit(s) fehlen")
+    reviewed = base_reviewed(root, up, d)
+    skipped = [c for c in d["above"] if c["in_release"] and c.get("upstream") in reviewed]
+    missing = [c for c in d["above"] if c["in_release"] and c.get("upstream") not in reviewed]
+    count = base_count(missing, skipped)
+    r.newest = (f"{base_build(build)}: {count[0]}", f"{base_build(build)}: {count[1]}")
     if not r.exact:
         # a release off lite's line: judged by ancestry against the release's own OpenCCU-Base, a finding when
         # it lacks any of its commits - never "current" on an unknown count
         lack, theirs, stem = base_lack(up, r, build)
         if not lack:
-            r.exact, missing = True, []
+            r.exact, missing, skipped = True, [], []
         else:
             r.due(*base_lack_text(r, build, lack, theirs, stem), base_compare_url(r, build))
     for c in missing:
         when = str(c.get("date", ""))[:10]
         r.due(f"not taken yet: {when} {c['subject']}", f"noch nicht übernommen: {when} {c['subject']}", c["url"])
+    base_reviewed_notes(r, skipped, reviewed)
     gen = re.match(r"^(\d{4}-\d{2}-\d{2})", str(d.get("generated", "")))
     if not gen:
         r.note("the report has no generation date", "der Bericht hat kein Erstellungsdatum")
@@ -1170,20 +1248,24 @@ def check_base_master(root, up):
         r.note(f"{base_build(build)} is no commit of OpenCCU-Base's main or tags: not compared",
                f"{base_build(build)} ist kein Commit von main oder den Tags von OpenCCU-Base: nicht verglichen")
         return r
-    missing = [c for c in d["above"] if c["in_master"] and not c["in_release"]]
-    r.newest = (f"{base_build(build)}: {len(missing)} commit(s) missing",
-                f"{base_build(build)}: {len(missing)} Commit(s) fehlen")
+    reviewed = base_reviewed(root, up, d)
+    skipped = [c for c in d["above"] if not c["in_release"] and c.get("upstream") in reviewed]
+    missing = [c for c in d["above"] if c["in_master"] and not c["in_release"] and c.get("upstream") not in reviewed]
+    count = base_count(missing, [c for c in skipped if c["in_master"]])
+    r.newest = (f"{base_build(build)}: {count[0]}", f"{base_build(build)}: {count[1]}")
     if not r.exact:   # as in the release row, but a note: no released OpenCCU has master's commits
         lack, theirs, stem = base_lack(up, r, build)
         if not lack:
-            r.exact, missing = True, []
+            r.exact, missing, skipped = True, [], []
         else:
             r.note(*base_lack_text(r, build, lack, theirs, stem), base_compare_url(r, build))
     for c in missing:
         when = str(c.get("date", ""))[:10]
         r.note(f"in OpenCCU master, in no release: {when} {c['subject']}",
                f"in OpenCCU master, in keinem Release: {when} {c['subject']}", c["url"])
-    ahead = sum(1 for c in d["above"] if not c["in_master"] and not c["in_release"])
+    base_reviewed_notes(r, skipped, reviewed)
+    ahead = sum(1 for c in d["above"] if not c["in_master"] and not c["in_release"]
+                and c.get("upstream") not in reviewed)
     if ahead:
         r.note(f"{ahead} more commit(s) on OpenCCU-Base main that OpenCCU master does not build yet",
                f"{ahead} weitere(r) Commit(s) auf main von OpenCCU-Base, die OpenCCU master noch nicht baut", BASE_REPORT)
@@ -1474,6 +1556,8 @@ def main(argv=None):
         error, code = f"upstream unreachable or not parseable - nothing was checked: {e}", 3
     except PinError as e:
         error, code = f"pin not found: {e}", 2
+    except ReviewedError as e:
+        error, code = f"the reviewed list {BASE_REVIEWED}: {e}", 4
     except Exception as e:  # noqa: BLE001 - a bug here still gives a grey badge, not a stale one
         error, code = f"the check itself failed: {e!r}", 4
     if a.site:

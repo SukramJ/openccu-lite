@@ -14,7 +14,10 @@
 # range from small test jars, a snapshot named as such; the OpenCCU-Base commits above our line from
 # its report.json in two rows: those OpenCCU's latest release builds are findings, each linked, those only
 # OpenCCU's master builds and those only on OpenCCU-Base's main are notes and leave the badge green; a
-# release pin the report could not resolve exits 3, master's is a note); findings exit 0 with ::warning:: lines and a yellow badge, errors exit
+# release pin the report could not resolve exits 3, master's is a note); the reviewed list
+# (scripts/lite-upstream-base-reviewed.txt): a listed commit is a note "reviewed, not needed" with its reason in
+# either row, never a finding nor counted, an entry no longer above the line is harmless (the fork's own list
+# too), a malformed line, a doubled or an unknown sha exits 4; findings exit 0 with ::warning:: lines and a yellow badge, errors exit
 # 2 (pin) or 3 (upstream) with a grey badge - never green; the report pages (with the link to the
 # OpenCCU-Base report) and the job summary. U-Boot is not checked (it follows buildroot's version from the
 # LTS 2027.02 on, bumped deliberately until then) and the pages carry no "GRUB (VM) and Go" note: both
@@ -148,9 +151,15 @@ base_report() {
     for subj in "$@"; do
       n=$((n+1)); rel=true; mas=true
       case $subj in master\|*) rel=false; subj=${subj#master|} ;; main\|*) rel=false; mas=false; subj=${subj#main|} ;; esac
-      printf '%s{"subject": "%s", "date": "2026-10-1%sT10:00:00Z", "url": "https://github.com/OpenCCU/OpenCCU-Base/commit/%040d", "in_release": %s, "in_master": %s}' "$sep" "$subj" "$n" "$n" "$rel" "$mas"; sep=", "
+      printf '%s{"subject": "%s", "date": "2026-10-1%sT10:00:00Z", "url": "https://github.com/OpenCCU/OpenCCU-Base/commit/%040d", "upstream": "%040d", "in_release": %s, "in_master": %s}' "$sep" "$subj" "$n" "$n" "$n" "$rel" "$mas"; sep=", "
     done
     printf ']}\n'; } >"$tmp/fx/base-report.json"
+}
+reviewed() { # <line>... - the fork's reviewed list (scripts/lite-upstream-base-reviewed.txt) in the tree
+  mkdir -p "$tmp/root/scripts"; printf '%s\n' '# reviewed' '' "$@" >"$tmp/root/scripts/lite-upstream-base-reviewed.txt"
+}
+gh_commit() { # <sha> [<sha GitHub answers with>] - GitHub's commits API for a reviewed entry not above the line
+  printf '{"sha": "%s", "commit": {"message": "x"}}\n' "${2:-$1}" >"$tmp/fx/base-commit-$(echo "$1" | cut -c1-10).json"
 }
 set_cfg() { # <product> <variable> <value>
   sed -i "s|^$2=.*|$2=\"$3\"|" "$tmp/root/$C/$1.config"
@@ -501,6 +510,62 @@ base; BASE_REL_COMMIT=null; base_report 2026-10-24; BASE_REL_COMMIT='"3ed652a404
 expect "OpenCCU-Base: the release's pin not resolved: exit 3, never green" 3 "check failed" "could not resolve OpenCCU 3.89.11.20260919 (OpenCCU-Base 3.89.11)"
 base; base_report 2026-10-21; expect "OpenCCU-Base: a stale report is a note" 0 "up to date" "the OpenCCU-Base report is from 2026-10-21"
 base; base_report 2026-10-22; run >/dev/null; grep -qF 'report is from' "$tmp/out" && bad "OpenCCU-Base: two days old is not stale" || ok "OpenCCU-Base: two days old is not stale"
+# the reviewed list: commits an upstream review found not needed are notes with their reason, never findings
+R1=0000000000000000000000000000000000000001; R2=0000000000000000000000000000000000000002
+R3=0000000000000000000000000000000000000003
+base; base_report 2026-10-24 'rfd: a fix (#230)' 'devicetypes: hb devices (#414)'; reviewed "$R2 skip HB devices are an addon's | HB-Geräte sind die eines Addons"
+expect "OpenCCU-Base reviewed: a listed commit in the release row is no finding" 0 "$UPD" \
+  "note - $BREL: reviewed, not needed: 2026-10-12 devicetypes: hb devices (#414) - HB devices are an addon's https://github.com/OpenCCU/OpenCCU-Base/commit/$R2"
+[ "$(grep -c '::warning::' "$tmp/out")" -eq 1 ] && grep -qF "::warning::update available - $BREL: not taken yet: 2026-10-11 rfd: a fix (#230)" "$tmp/out" \
+  && grep -qF '<td><a href="https://openccu-lite.github.io/OpenCCU-Base/">OpenCCU 3.89.11.20260919 (OpenCCU-Base 3.89.11): 1 commit(s) missing, 1 reviewed as not needed</a></td>' "$tmp/site/en.html" \
+  && grep -qF '<td><a href="https://openccu-lite.github.io/OpenCCU-Base/">OpenCCU 3.89.11.20260919 (OpenCCU-Base 3.89.11): 1 Commit(s) fehlen, 1 geprüft als nicht benötigt</a></td>' "$tmp/site/index.html" \
+  && grep -qF "<li class=\"note\"><a href=\"https://github.com/OpenCCU/OpenCCU-Base/commit/$R2\">geprüft, nicht benötigt: 2026-10-12 devicetypes: hb devices (#414) - HB-Geräte sind die eines Addons</a></li>" "$tmp/site/index.html" \
+  && ok "OpenCCU-Base reviewed: one warning for the unlisted commit, the count and the note de/en" || bad "OpenCCU-Base reviewed: one warning for the unlisted commit, the count and the note de/en"
+base; base_report 2026-10-24 'devicetypes: hb devices (#414)'; reviewed "$R1 skip HB devices are an addon's | HB-Geräte sind die eines Addons"
+expect "OpenCCU-Base reviewed: the only release commit listed, the badge stays green" 0 "up to date" "reviewed, not needed: 2026-10-11 devicetypes: hb devices (#414)"
+base; base_report 2026-10-24 'master|ci: changelog links (#402)' 'master|cmake: scripts (#337)' 'main|ci: more (#403)'
+reviewed "$R1  skip  CI only  |  nur CI" "$R3 skip CI only | nur CI"
+expect "OpenCCU-Base reviewed: a listed commit in the master row is a reviewed note" 0 "up to date" \
+  "note - $BMAS: reviewed, not needed: 2026-10-11 ci: changelog links (#402) - CI only https://github.com/OpenCCU/OpenCCU-Base/commit/$R1"
+! grep -qF 'in no release: 2026-10-11 ci: changelog links' "$tmp/out" && ! grep -qF 'more commit(s) on OpenCCU-Base main' "$tmp/out" \
+  && grep -qF "note - $BMAS: reviewed, not needed: 2026-10-13 ci: more (#403) - CI only" "$tmp/out" \
+  && grep -qF "note - $BMAS: in OpenCCU master, in no release: 2026-10-12 cmake: scripts (#337)" "$tmp/out" \
+  && grep -qF '<td><a href="https://openccu-lite.github.io/OpenCCU-Base/">OpenCCU master (OpenCCU-Base 79d0a44a28): 1 commit(s) missing, 1 reviewed as not needed</a></td>' "$tmp/site/en.html" \
+  && ok "OpenCCU-Base reviewed: master's listed commit and main's listed one are neither missing nor counted" || bad "OpenCCU-Base reviewed: master's listed commit and main's listed one are neither missing nor counted"
+base; base_report 2026-10-24 'rfd: a fix (#230)'; reviewed "$R1 skip a reason"
+expect "OpenCCU-Base reviewed: a line without its German reason fails the check" 4 "check failed" "the reviewed list scripts/lite-upstream-base-reviewed.txt: line 3 is not"
+base; base_report 2026-10-24 'rfd: a fix (#230)'; reviewed "000000000000000000000000000000000000001 skip short | kurz"
+expect "OpenCCU-Base reviewed: a short sha fails the check" 4 "check failed" "line 3 is not"
+base; base_report 2026-10-24 'rfd: a fix (#230)'; reviewed "$R1 take why | warum"
+expect "OpenCCU-Base reviewed: a verdict other than skip fails the check" 4 "check failed" "line 3 is not"
+base; base_report 2026-10-24 'rfd: a fix (#230)'; reviewed "$R1 skip a | b" "$R1 skip c | d"
+expect "OpenCCU-Base reviewed: a doubled sha fails the check" 4 "check failed" "line 4: 0000000000 is listed twice"
+base; base_report 2026-10-24 'rfd: a fix (#230)'; reviewed "$R1 skip a | b" "abcdef0000000000000000000000000000000000 skip c | d"
+printf '{"message": "No commit found for SHA: abcdef0000000000000000000000000000000000"}\n' >"$tmp/fx/base-commit-abcdef0000.json"
+expect "OpenCCU-Base reviewed: an unknown sha fails the check, it cannot hide a commit" 4 "check failed" "abcdef0000 is no commit of OpenCCU/OpenCCU-Base"
+base; base_report 2026-10-24 'rfd: a fix (#230)'; reviewed "abcdef0000000000000000000000000000000000 skip c | d"
+gh_commit abcdef0000000000000000000000000000000000 abcdef0000000000000000000000000000000001
+expect "OpenCCU-Base reviewed: GitHub answering with another commit fails the check" 4 "check failed" "abcdef0000 is no commit of"
+base; base_report 2026-10-24 'rfd: a fix (#230)'; reviewed "abcdef0000000000000000000000000000000000 skip c | d"
+expect "OpenCCU-Base reviewed: GitHub unreachable for an entry: exit 3" 3 "check failed" "base-commit-abcdef0000.json"
+# the fork's own list: well-formed, and harmless once a merge has taken its commits (none above the line)
+base; base_report 2026-10-24; mkdir -p "$tmp/root/scripts"; cp "$HERE/scripts/lite-upstream-base-reviewed.txt" "$tmp/root/scripts/"
+n=0; for s in $(grep -oE '^[0-9a-f]{40}' "$HERE/scripts/lite-upstream-base-reviewed.txt"); do gh_commit "$s"; n=$((n+1)); done
+expect "OpenCCU-Base reviewed: the fork's list, its commits no longer above the line, is harmless" 0 "up to date" "all current"
+[ "$n" -ge 2 ] && ! grep -qF 'reviewed' "$tmp/out" && grep -qF '): 0 commit(s) missing</a></td>' "$tmp/site/en.html" \
+  && ok "OpenCCU-Base reviewed: the fork's $n stale entries show nowhere" || bad "OpenCCU-Base reviewed: the fork's stale entries show nowhere"
+# ... and while they are above the line (as before the merge): notes, no fetch for them
+base; mkdir -p "$tmp/root/scripts"; cp "$HERE/scripts/lite-upstream-base-reviewed.txt" "$tmp/root/scripts/"
+python3 - "$tmp/fx/base-report.json" "$HERE/scripts/lite-upstream-base-reviewed.txt" <<'PY'
+import json, re, sys
+d = json.load(open(sys.argv[1]))
+for i, s in enumerate(re.findall(r"^([0-9a-f]{40})", open(sys.argv[2]).read(), re.M)):
+    d["above"].append({"subject": f"listed {i}", "date": "2026-10-20T10:00:00Z", "upstream": s, "in_release": i == 0,
+                       "in_master": True, "url": f"https://github.com/OpenCCU/OpenCCU-Base/commit/{s}"})
+json.dump(d, open(sys.argv[1], "w"))
+PY
+expect "OpenCCU-Base reviewed: the fork's list above the line, one in the release, keeps the badge green" 0 "up to date" "note - $BREL: reviewed, not needed: 2026-10-20 listed 0 - "
+grep -qF "note - $BMAS: reviewed, not needed: 2026-10-20 listed 1 - " "$tmp/out" && ok "OpenCCU-Base reviewed: the fork's list, master's entry a note" || bad "OpenCCU-Base reviewed: the fork's list, master's entry a note"
 base; rm "$tmp/fx/base-report.json"; expect "OpenCCU-Base report unreachable: exit 3" 3 "check failed" "base-report.json"
 base; echo '{"boundary": null}' >"$tmp/fx/base-report.json"; expect "OpenCCU-Base report without its commits: exit 3" 3 "check failed" "report.json"
 base; echo '{"boundary": null, "above": [{"subject": "x", "url": "u"}], "openccu": {"release": {"name": "r", "pin": "p"}, "master": {"name": "m", "pin": "p"}}}' >"$tmp/fx/base-report.json"
