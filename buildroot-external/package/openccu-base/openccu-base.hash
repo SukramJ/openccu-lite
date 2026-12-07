@@ -1,7 +1,7 @@
 # Locally computed
-sha256  37810c68f8bb53dd6e429f18353c7f6993b33a5371ba91912099934a5d940ce7  licenses/licenses.md
+sha256  4409a24634538038a2b026f052e4f8058b85e94abbb12aa42f93ad9cdc40fbba  licenses/licenses.md
 sha256  aa9639372555d45bf15b818ae303075ce0c27874a11e1276e48f120718bcb912  licenses/HMSL2.txt
 sha256  edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6  licenses/gpl-2.0.txt
 sha256  20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95  licenses/lgpl-2.1.txt
 # GitHub's archive of openccu-lite/OpenCCU-Base at the pinned tag (tasks 348, 352; the branch lite)
-sha256  24ada2ce3cea99a69152c1cde25928d506e9560f75a9a736fc405aa5c46e521e  openccu-base-v2.2.0-rc.2.tar.gz
+sha256  6110867367f6e4774b0e7760332f2f5e6c607e83f65cdb7670cc72cadd8923a8  openccu-base-v2.2.0-rc.3.tar.gz
